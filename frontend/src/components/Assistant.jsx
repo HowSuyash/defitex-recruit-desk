@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'react'
 import { api } from '../api'
-import { stageLabel } from '../constants'
+import Icon from './Icon'
+import { ApprovalList } from './ApprovalCard'
 import CandidateDrawer from './CandidateDrawer'
+import { WorkflowProgress, WorkflowResults } from './WorkflowView'
 
 const SUGGESTIONS = [
   'Who can join soon?',
-  'Find the 5 best candidates for the Python Developer job and prepare shortlist updates',
+  'Find the five best candidates for the Python Developer position, compare them, and prepare shortlist updates',
   'Which jobs need more candidates?',
   'Who has been stuck in one stage for over 3 weeks?',
+  'Give me a recruitment summary for the last 30 days',
   'What is the salary band for a Data Analyst?',
 ]
 
-const CITE_RE = /(\*\*[^*]+\*\*|\[(?:candidate|job|doc|search|match|ranking|pipeline|stuck|compare):[\d:]+\])/g
+const CITE_RE = /(\*\*[^*]+\*\*|\[(?:candidate|job|doc|search|match|ranking|pipeline|stuck|compare|summary):[\d:]+\])/g
 const KIND_LABEL = {
   candidate: 'Candidate',
   job: 'Job',
@@ -21,8 +24,20 @@ const KIND_LABEL = {
   ranking: 'Ranking',
   compare: 'Comparison',
   pipeline: 'Pipeline',
+  summary: 'Summary',
 }
 const STORAGE_KEY = 'recruit-desk-chat'
+const CONVERSATION_KEY = 'recruit-desk-conversation'
+const POLL_MS = 700
+
+function conversationId() {
+  let id = sessionStorage.getItem(CONVERSATION_KEY)
+  if (!id) {
+    id = crypto.randomUUID()
+    sessionStorage.setItem(CONVERSATION_KEY, id)
+  }
+  return id
+}
 
 // ------------------------------------------------------------------ rendering
 
@@ -71,84 +86,6 @@ function AnswerText({ text, numbers, onCite }) {
   )
 }
 
-function describeChange(field, value, previous) {
-  if (field === 'stage') return `Stage: ${stageLabel(previous.stage)} → ${stageLabel(value)}`
-  if (field === 'notice_period_days') {
-    const before = previous.notice_period_days ?? 'unknown'
-    return `Notice period: ${before} → ${value} days`
-  }
-  if (field === 'append_note') return `Add note: “${value}”`
-  return `${field}: ${value}`
-}
-
-function ActionCard({ action, onDecide }) {
-  const [busy, setBusy] = useState(false)
-  const decide = async (verb) => {
-    setBusy(true)
-    await onDecide(action, verb)
-    setBusy(false)
-  }
-  return (
-    <div className={`action-card ${action.status}`}>
-      <div className="action-head">
-        <span>Proposed change · {action.candidate_name}</span>
-        <span className="tag">{action.status === 'pending' ? 'needs your approval' : action.status}</span>
-      </div>
-      <ul>
-        {Object.entries(action.changes).map(([field, value]) => (
-          <li key={field}>{describeChange(field, value, action.previous)}</li>
-        ))}
-      </ul>
-      {action.reason && <p className="small muted">Why: {action.reason}</p>}
-      {action.status === 'pending' && (
-        <div className="row gap">
-          <button className="primary" disabled={busy} onClick={() => decide('approve')}>
-            Approve and apply
-          </button>
-          <button disabled={busy} onClick={() => decide('reject')}>
-            Reject
-          </button>
-        </div>
-      )}
-      {action.status === 'applied' && <p className="small success">Applied. The change is in the candidate's history.</p>}
-      {action.status === 'rejected' && <p className="small muted">Rejected. Nothing was changed.</p>}
-      {action.status === 'failed' && <p className="small error">Not applied: {action.error}</p>}
-    </div>
-  )
-}
-
-// Several proposals from one request (e.g. a shortlist). "Approve all" is a shortcut
-// for clicking each card: every proposal is still approved, and re-checked, on its own.
-function ActionList({ actions, onDecide }) {
-  const [busy, setBusy] = useState(false)
-  const pending = actions.filter((a) => a.status === 'pending')
-  const decideAll = async (verb) => {
-    setBusy(true)
-    for (const a of pending) await onDecide(a, verb)
-    setBusy(false)
-  }
-  return (
-    <>
-      {pending.length > 1 && (
-        <div className="batch-bar">
-          <span>{pending.length} proposed changes</span>
-          <div className="row gap-sm">
-            <button className="primary" disabled={busy} onClick={() => decideAll('approve')}>
-              Approve all {pending.length}
-            </button>
-            <button disabled={busy} onClick={() => decideAll('reject')}>
-              Reject all
-            </button>
-          </div>
-        </div>
-      )}
-      {actions.map((a) => (
-        <ActionCard key={a.id} action={a} onDecide={onDecide} />
-      ))}
-    </>
-  )
-}
-
 const SOURCES_SHOWN = 4
 
 function Sources({ sources, highlighted, onOpenCandidate }) {
@@ -190,7 +127,21 @@ function Sources({ sources, highlighted, onOpenCandidate }) {
 function Message({ msg, onDecide, onOpenCandidate }) {
   const [highlighted, setHighlighted] = useState(null)
   if (msg.role === 'user') return <div className="msg user">{msg.content}</div>
-  if (msg.error) return <div className="msg assistant error-msg">{msg.content}</div>
+  if (msg.error) {
+    return (
+      <div className="msg assistant error-msg">
+        <p>
+          <strong>That request failed.</strong> {msg.content}
+        </p>
+        {msg.workflow && (
+          <>
+            <WorkflowProgress workflow={msg.workflow} />
+            <p className="small muted">Nothing was changed. Steps that ran before the failure are listed above.</p>
+          </>
+        )}
+      </div>
+    )
+  }
 
   const numbers = Object.fromEntries(msg.sources.map((s, i) => [s.id, i + 1]))
   const cite = (id) => {
@@ -199,15 +150,24 @@ function Message({ msg, onDecide, onOpenCandidate }) {
     setTimeout(() => document.getElementById(`src-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   return (
-    <div className="msg assistant">
+    <div className={`msg assistant${msg.decisionPrompt ? ' decision-prompt' : ''}`}>
+      {msg.workflow && (msg.workflow.plan?.length > 0 || msg.workflow.steps?.length > 0) && (
+        <WorkflowProgress workflow={msg.workflow} />
+      )}
       <div className="answer">
+        {msg.decisionPrompt && <Icon name="shield" size={15} />}
         <AnswerText text={msg.content} numbers={numbers} onCite={cite} />
       </div>
-      <ActionList actions={msg.actions} onDecide={onDecide} />
+      {msg.workflow && <WorkflowResults workflow={msg.workflow} onOpenCandidate={onOpenCandidate} />}
+      <ApprovalList
+        actions={msg.actions}
+        onDecide={onDecide}
+        onOpenCandidate={onOpenCandidate}
+        highlight={Boolean(msg.decisionPrompt)}
+      />
       <Sources sources={msg.sources} highlighted={highlighted} onOpenCandidate={onOpenCandidate} />
-      {!msg.grounded && msg.actions.length === 0 && <p className="small muted">No sources: nothing to verify.</p>}
-      {msg.trace?.length > 0 && (
-        <p className="trace">Checked: {[...new Set(msg.trace.map((t) => t.tool.replaceAll('_', ' ')))].join(' · ')}</p>
+      {!msg.grounded && !msg.decisionPrompt && msg.actions.length === 0 && (
+        <p className="small muted">No sources: nothing to verify.</p>
       )}
     </div>
   )
@@ -227,12 +187,13 @@ export default function Assistant({ user, onClose, onDataChanged, variant = 'pan
   const [busy, setBusy] = useState(false)
   const [openCandidate, setOpenCandidate] = useState(null)
   const [earlierPending, setEarlierPending] = useState([])
+  const [live, setLive] = useState(null) // the workflow being run right now, as last polled
   const endRef = useRef(null)
 
   useEffect(() => {
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(messages))
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
-  }, [messages, busy])
+  }, [messages, busy, live])
 
   // Proposals made in an earlier session that still wait for a decision.
   useEffect(() => {
@@ -253,8 +214,28 @@ export default function Assistant({ user, onClose, onDataChanged, variant = 'pan
     setMessages((m) => [...m, { role: 'user', content: question }])
     setInput('')
     setBusy(true)
+    // The id lets us poll the workflow while the request runs, to show its plan and steps live.
+    const workflowId = crypto.randomUUID()
+    setLive({ status: 'running', plan: [], steps: [] })
+    let polling = true
+    const poll = async () => {
+      while (polling) {
+        await new Promise((r) => setTimeout(r, POLL_MS))
+        if (!polling) break
+        try {
+          const wf = await api(`/assistant/workflows/${workflowId}/`)
+          if (polling) setLive(wf)
+        } catch {
+          // not created yet, or a typed approval that needs no workflow
+        }
+      }
+    }
+    poll()
     try {
-      const reply = await api('/assistant/chat/', { method: 'POST', body: { message: question, history } })
+      const reply = await api('/assistant/chat/', {
+        method: 'POST',
+        body: { message: question, history, workflow_id: workflowId, conversation_id: conversationId() },
+      })
       setMessages((m) => [
         ...m,
         {
@@ -262,22 +243,31 @@ export default function Assistant({ user, onClose, onDataChanged, variant = 'pan
           content: reply.answer,
           sources: reply.sources,
           actions: reply.actions,
-          trace: reply.trace,
           grounded: reply.grounded,
+          workflow: reply.workflow,
+          decisionPrompt: reply.decision_prompt,
         },
       ])
     } catch (err) {
-      setMessages((m) => [...m, { role: 'assistant', content: err.message, error: true }])
+      setMessages((m) => [...m, { role: 'assistant', content: err.message, error: true, workflow: err.data?.workflow }])
     } finally {
+      polling = false
+      setLive(null)
       setBusy(false)
     }
   }
 
   function replaceAction(updated) {
     setMessages((list) =>
-      list.map((m) =>
-        m.actions ? { ...m, actions: m.actions.map((a) => (a.id === updated.id ? updated : a)) } : m,
-      ),
+      list.map((m) => {
+        if (!m.actions?.some((a) => a.id === updated.id)) return m
+        const next = { ...m, actions: m.actions.map((a) => (a.id === updated.id ? updated : a)) }
+        // Keep the workflow's status in step with the decision the server just recorded.
+        if (m.workflow && updated.workflow_state && String(updated.workflow) === m.workflow.id) {
+          next.workflow = { ...m.workflow, ...updated.workflow_state }
+        }
+        return next
+      }),
     )
     setEarlierPending((list) => list.map((a) => (a.id === updated.id ? updated : a)))
   }
@@ -289,7 +279,13 @@ export default function Assistant({ user, onClose, onDataChanged, variant = 'pan
       if (verb === 'approve') onDataChanged()
     } catch (err) {
       // The server records failures (permission changed, candidate edited meanwhile) on the proposal.
-      replaceAction({ ...action, status: 'failed', error: err.message })
+      // Re-read it so the card shows exactly what the server decided.
+      try {
+        const list = await api('/assistant/actions/')
+        replaceAction(list.find((a) => a.id === action.id) ?? { ...action, status: 'failed', error: err.message })
+      } catch {
+        replaceAction({ ...action, status: 'failed', error: err.message })
+      }
     }
   }
 
@@ -299,14 +295,20 @@ export default function Assistant({ user, onClose, onDataChanged, variant = 'pan
         <div>
           <h2>{variant === 'page' ? 'AI Assistant' : 'Assistant'}</h2>
           <p className="small muted">
-            Answers from live data and uploaded documents, with sources. It can rank, compare and prepare updates; every
-            change waits for your approval.
+            Plans multi-step requests, works from live data and uploaded documents, and cites its sources. It can rank,
+            compare and prepare updates; every change waits for your explicit approval.
           </p>
         </div>
         <div className="row gap-sm">
           {messages.length > 0 && (
-            <button className="link small" onClick={() => setMessages([])}>
-              Clear
+            <button
+              className="link small"
+              onClick={() => {
+                setMessages([])
+                sessionStorage.removeItem(CONVERSATION_KEY) // a new conversation: earlier results are forgotten
+              }}
+            >
+              New conversation
             </button>
           )}
           {onClose && (
@@ -321,7 +323,7 @@ export default function Assistant({ user, onClose, onDataChanged, variant = 'pan
         {earlierPending.length > 0 && (
           <div className="earlier">
             <p className="small muted">Still waiting for your decision:</p>
-            <ActionList actions={earlierPending} onDecide={decide} />
+            <ApprovalList actions={earlierPending} onDecide={decide} onOpenCandidate={setOpenCandidate} />
           </div>
         )}
 
@@ -344,7 +346,11 @@ export default function Assistant({ user, onClose, onDataChanged, variant = 'pan
         {messages.map((m, i) => (
           <Message key={i} msg={m} onDecide={decide} onOpenCandidate={setOpenCandidate} />
         ))}
-        {busy && <div className="msg assistant thinking">Checking the data…</div>}
+        {busy && live && (
+          <div className="msg assistant thinking">
+            <WorkflowProgress workflow={live} live />
+          </div>
+        )}
         <div ref={endRef} />
       </div>
 

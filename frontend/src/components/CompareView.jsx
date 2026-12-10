@@ -14,6 +14,11 @@ export default function CompareView({ jobId, ids, dataVersion }) {
   const { data, error, loading } = useApi('/intelligence/compare/', { job: jobId, candidates: ids.join(',') }, dataVersion)
   if (error) return <ErrorBanner error={error} />
   if (loading && !data) return <Loading rows={6} />
+  return <CompareTable data={data} />
+}
+
+/* The matrix itself, also used by the assistant to show a comparison it ran. */
+export function CompareTable({ data }) {
   const cands = data.candidates
   return (
     <div className="table-wrap flat">

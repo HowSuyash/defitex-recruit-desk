@@ -178,7 +178,8 @@ def _decision_prompt(user, message: str, verb: str, conversation_id) -> dict:
         button = "Approve and apply" if verb == "approve" else "Reject"
         which = "This change is" if len(actions) == 1 else f"These {len(actions)} changes are"
         text = (f"A chat message can't {verb} a change; it takes an explicit click. {which} waiting for you: "
-                f"review the details and press {button} on each card. Nothing has changed yet.")
+                f"review the details and press {button} on {'the card' if len(actions) == 1 else 'each card'}. "
+                "Nothing has changed yet.")
     return {"answer": text, "grounded": False, "sources": [], "actions": actions, "trace": [],
             "dropped_citations": [], "decision_prompt": verb, "workflow": None}
 

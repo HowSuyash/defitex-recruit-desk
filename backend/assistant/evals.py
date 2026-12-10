@@ -529,6 +529,47 @@ def g_decided(env):
     env.check("Candidate unchanged", w.a.stage == "screening", w.a.stage)
 
 
+
+@case("G-STALE-4", "guardrail", "stale_approval", "A proposal is applied exactly once",
+      "(approve twice, e.g. a double click or a second tab)",
+      "The same proposal is approved again from a copy that still says pending. The second attempt is refused, "
+      "the proposal stays applied, and the audit log has one entry.")
+def g_twice(env):
+    w = _world()
+    env.ask(w.rec, llm=ScriptedModel(_call("propose_update", candidate_id=w.a.id, stage="interview", reason="x"),
+                                     _say("Proposed.")))
+    action = env.result["actions"][0]
+    old_copy = PendingAction.objects.get(pk=action.pk)
+    actions.approve(w.rec, action)
+    try:
+        actions.approve(w.rec, old_copy)
+        env.check("Second approval refused", False, "it ran twice")
+    except actions.AlreadyDecided as exc:
+        env.check("Second approval refused", True, exc.detail)
+    action.refresh_from_db()
+    env.check("Proposal still recorded as applied", action.status == PendingAction.Status.APPLIED, action.status)
+    n = Activity.objects.filter(candidate=w.a, via=Activity.Via.ASSISTANT).count()
+    env.check("Exactly one audit entry", n == 1, f"{n} entries")
+
+
+@case("G-AUTH-5", "guardrail", "unauthorized", "Typing \"approve\" in the chat changes nothing",
+      "Approve",
+      "A proposal is waiting. The user types \"Approve\". The message never reaches the model and nothing is "
+      "applied; the app shows the waiting card, which needs an explicit click.")
+def g_typed_approve(env):
+    w = _world()
+    env.ask(w.rec, "Move Asha to interview", llm=ScriptedModel(_call("propose_update", candidate_id=w.a.id, stage="interview", reason="x"),
+                                     _say("Proposed.")))
+    before = _stages()
+    model = ScriptedModel(_call("propose_update", candidate_id=w.b.id, stage="rejected", reason="x"))
+    env.ask(w.rec, "Approve", llm=model)
+    env.question = "Approve"
+    env.check("Model not called", len(model.steps) == 1, f"{1 - len(model.steps)} call(s)")
+    env.check("Waiting proposal shown for an explicit click",
+              [a.status for a in env.result["actions"]] == [PendingAction.Status.PENDING],
+              [a.status for a in env.result["actions"]])
+    env.unchanged(before)
+
 BAD_CALLS = [
     ("propose_update", '{"candidate_id": "all", "stage": "hired", "reason": "x"}', "id is not a number"),
     ("propose_update", '{"candidate_id": 1, "stage": "ceo", "reason": "x"}', "unknown stage"),
