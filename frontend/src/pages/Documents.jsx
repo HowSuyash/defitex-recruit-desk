@@ -61,7 +61,7 @@ export default function Documents({ user, dataVersion, onChanged }) {
           <button className="primary" disabled={!file || busy}>
             {busy ? 'Uploading…' : 'Upload'}
           </button>
-          <span className="muted small">PDF, Markdown or text, up to 5 MB.</span>
+          <span className="muted small">PDF, Word (.docx), Markdown or text, up to 5 MB.</span>
         </form>
       )}
       {(error || uploadError) && <p className="error banner">{error || uploadError}</p>}

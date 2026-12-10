@@ -29,3 +29,6 @@ export const DEMO_USERS = [
   { username: 'kabir', role: 'Recruiter', blurb: 'Owns Frontend + HR jobs' },
   { username: 'meera', role: 'Viewer', blurb: 'Hiring manager, read-only' },
 ]
+
+// The compare endpoint accepts 2 to 5 candidates.
+export const MAX_COMPARE = 5

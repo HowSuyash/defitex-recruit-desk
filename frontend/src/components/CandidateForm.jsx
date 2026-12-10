@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
 const FIELDS = ['full_name', 'email', 'phone', 'job', 'experience_years', 'notice_period_days',
-  'location', 'skills', 'source', 'applied_on', 'notes']
+  'location', 'skills', 'education', 'source', 'applied_on', 'notes', 'resume_text']
 
 // Empty inputs become null so optional numbers and dates clear properly.
 function toPayload(values) {
@@ -12,7 +12,7 @@ function toPayload(values) {
   }
   out.full_name = values.full_name?.trim() ?? ''
   out.notes = values.notes ?? ''
-  for (const f of ['location', 'skills', 'source', 'phone']) out[f] = values[f] ?? ''
+  for (const f of ['location', 'skills', 'source', 'phone', 'education', 'resume_text']) out[f] = values[f] ?? ''
   return out
 }
 
@@ -82,6 +82,10 @@ export default function CandidateForm({ initial = {}, jobs, onSubmit, onCancel, 
         Skills
         <input value={values.skills} onChange={set('skills')} placeholder="Comma-separated" />
       </label>
+      <label className="wide">
+        Education
+        <input value={values.education} onChange={set('education')} placeholder="e.g. B.Tech Computer Science" />
+      </label>
       <label>
         Applied on
         <input type="date" value={values.applied_on ?? ''} onChange={set('applied_on')} />
@@ -89,6 +93,10 @@ export default function CandidateForm({ initial = {}, jobs, onSubmit, onCancel, 
       <label className="wide">
         Notes
         <textarea rows={4} value={values.notes} onChange={set('notes')} />
+      </label>
+      <label className="wide">
+        Resume text <span className="muted small">(optional; used for matching)</span>
+        <textarea rows={5} value={values.resume_text} onChange={set('resume_text')} />
       </label>
       {error && <p className="error wide">{error}</p>}
       <div className="row gap wide">

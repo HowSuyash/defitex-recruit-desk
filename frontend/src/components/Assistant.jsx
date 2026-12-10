@@ -215,7 +215,7 @@ function Message({ msg, onDecide, onOpenCandidate }) {
 
 // ------------------------------------------------------------------ panel
 
-export default function Assistant({ user, onClose, onDataChanged }) {
+export default function Assistant({ user, onClose, onDataChanged, variant = 'panel' }) {
   const [messages, setMessages] = useState(() => {
     try {
       return JSON.parse(sessionStorage.getItem(STORAGE_KEY)) ?? []
@@ -294,11 +294,14 @@ export default function Assistant({ user, onClose, onDataChanged }) {
   }
 
   return (
-    <aside className="assistant-panel">
+    <aside className={variant === 'page' ? 'assistant-panel assistant-page' : 'assistant-panel'}>
       <header>
         <div>
-          <h2>Assistant</h2>
-          <p className="small muted">Answers from live data and uploaded documents. Changes need your approval.</p>
+          <h2>{variant === 'page' ? 'AI Assistant' : 'Assistant'}</h2>
+          <p className="small muted">
+            Answers from live data and uploaded documents, with sources. It can rank, compare and prepare updates; every
+            change waits for your approval.
+          </p>
         </div>
         <div className="row gap-sm">
           {messages.length > 0 && (
@@ -306,9 +309,11 @@ export default function Assistant({ user, onClose, onDataChanged }) {
               Clear
             </button>
           )}
-          <button className="close" onClick={onClose} aria-label="Hide assistant">
-            ×
-          </button>
+          {onClose && (
+            <button className="close" onClick={onClose} aria-label="Hide assistant">
+              ×
+            </button>
+          )}
         </div>
       </header>
 

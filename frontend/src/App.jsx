@@ -1,41 +1,65 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api, getToken, setToken } from './api'
 import Assistant from './components/Assistant'
+import Icon from './components/Icon'
 import Login from './components/Login'
+import { initials } from './format'
+import Activity from './pages/Activity'
+import CandidateProfile from './pages/CandidateProfile'
 import Candidates from './pages/Candidates'
+import Dashboard from './pages/Dashboard'
 import Documents from './pages/Documents'
+import EvalLab from './pages/EvalLab'
 import Import from './pages/Import'
+import Intelligence from './pages/Intelligence'
+import JobDetail from './pages/JobDetail'
 import Jobs from './pages/Jobs'
 import Pipeline from './pages/Pipeline'
+import Resumes from './pages/Resumes'
+import { useRoute } from './router'
 
-const PAGES = [
-  { id: 'pipeline', label: 'Pipeline', component: Pipeline },
-  { id: 'candidates', label: 'Candidates', component: Candidates },
-  { id: 'jobs', label: 'Jobs', component: Jobs },
-  { id: 'import', label: 'Import CSV', component: Import, adminOnly: true },
-  { id: 'documents', label: 'Documents', component: Documents },
+const NAV = [
+  {
+    section: 'Workspace',
+    items: [
+      { id: 'dashboard', label: 'Dashboard', icon: 'dashboard', component: Dashboard },
+      { id: 'jobs', label: 'Jobs', icon: 'jobs', component: Jobs, detail: JobDetail },
+      { id: 'candidates', label: 'Candidates', icon: 'candidates', component: Candidates, detail: CandidateProfile },
+      { id: 'pipeline', label: 'Hiring Pipeline', icon: 'pipeline', component: Pipeline },
+    ],
+  },
+  {
+    section: 'AI',
+    items: [
+      { id: 'assistant', label: 'AI Assistant', icon: 'assistant', component: null },
+      { id: 'intelligence', label: 'Candidate Intelligence', icon: 'intelligence', component: Intelligence },
+      { id: 'evals', label: 'AI Evaluation Lab', icon: 'eval', component: EvalLab },
+    ],
+  },
+  {
+    section: 'Records',
+    items: [
+      { id: 'activity', label: 'Activity & Audit Log', icon: 'activity', component: Activity },
+      { id: 'resumes', label: 'Resume Upload', icon: 'resume', component: Resumes, roles: ['admin', 'recruiter'] },
+      { id: 'import', label: 'Import CSV', icon: 'upload', component: Import, roles: ['admin'] },
+      { id: 'documents', label: 'Policy Documents', icon: 'docs', component: Documents },
+    ],
+  },
 ]
 
-// Tiny hash router: #/candidates -> "candidates". Enough for five pages.
-function useHashPage() {
-  const read = () => window.location.hash.replace(/^#\/?/, '') || 'pipeline'
-  const [page, setPage] = useState(read)
-  useEffect(() => {
-    const onChange = () => setPage(read())
-    window.addEventListener('hashchange', onChange)
-    return () => window.removeEventListener('hashchange', onChange)
-  }, [])
-  return page
-}
+const PANEL_KEY = 'recruit-desk-assistant-open'
 
 export default function App() {
   const [user, setUser] = useState(null)
   const [checking, setChecking] = useState(Boolean(getToken()))
-  const [assistantOpen, setAssistantOpen] = useState(true)
-  // Bumped whenever data changes elsewhere (e.g. an approved assistant action),
-  // so open pages know to reload.
+  const [assistantOpen, setAssistantOpen] = useState(() => {
+    const saved = localStorage.getItem(PANEL_KEY)
+    return saved === null ? window.innerWidth >= 1500 : saved === '1'
+  })
+  const [menuOpen, setMenuOpen] = useState(false)
+  // Bumped whenever data changes elsewhere (e.g. an approved assistant action), so open pages reload.
   const [dataVersion, setDataVersion] = useState(0)
-  const page = useHashPage()
+  const route = useRoute()
 
   useEffect(() => {
     if (!getToken()) return
@@ -51,14 +75,24 @@ export default function App() {
     return () => window.removeEventListener('auth:expired', onExpired)
   }, [])
 
+  useEffect(() => {
+    localStorage.setItem(PANEL_KEY, assistantOpen ? '1' : '0')
+  }, [assistantOpen])
+
+  useEffect(() => {
+    window.scrollTo(0, 0)
+  }, [route.page, route.id])
+
   const refresh = useCallback(() => setDataVersion((v) => v + 1), [])
 
   if (checking) return <div className="splash">Loading…</div>
   if (!user) return <Login onLogin={(u) => setUser(u)} />
 
-  const visible = PAGES.filter((p) => !p.adminOnly || user.role === 'admin')
-  const current = visible.find((p) => p.id === page) ?? visible[0]
-  const Page = current.component
+  const sections = NAV.map((s) => ({ ...s, items: s.items.filter((p) => !p.roles || p.roles.includes(user.role)) }))
+  const all = sections.flatMap((s) => s.items)
+  const current = all.find((p) => p.id === route.page) ?? all[0]
+  const onAssistantPage = current.id === 'assistant'
+  const Page = route.id && current.detail ? current.detail : current.component
 
   const logout = () => {
     setToken(null)
@@ -67,41 +101,71 @@ export default function App() {
   }
 
   return (
-    <div className={`shell ${assistantOpen ? 'with-assistant' : ''}`}>
+    <div className={`shell ${assistantOpen && !onAssistantPage ? 'with-assistant' : ''} ${menuOpen ? 'menu-open' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
           <span className="brand-mark">R</span>
           <span>Recruit Desk</span>
+          <button className="menu-toggle" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">
+            <Icon name={menuOpen ? 'x' : 'menu'} />
+          </button>
         </div>
         <nav>
-          {visible.map((p) => (
-            <a key={p.id} href={`#/${p.id}`} className={p.id === current.id ? 'active' : ''}>
-              {p.label}
-            </a>
+          {sections.map((s) => (
+            <div key={s.section} className="nav-section">
+              <span className="nav-heading">{s.section}</span>
+              {s.items.map((p) => (
+                <a
+                  key={p.id}
+                  href={`#/${p.id}`}
+                  className={p.id === current.id ? 'active' : ''}
+                  aria-current={p.id === current.id ? 'page' : undefined}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  <Icon name={p.icon} />
+                  {p.label}
+                </a>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="sidebar-foot">
           <div className="who">
-            <strong>{user.first_name || user.username}</strong>
-            <span className={`role role-${user.role}`}>{user.role}</span>
+            <span className="avatar sm">{initials(user.first_name || user.username)}</span>
+            <div>
+              <strong>{user.first_name || user.username}</strong>
+              <span className={`role role-${user.role}`}>{user.role}</span>
+            </div>
           </div>
-          <button className="link" onClick={logout}>
-            Log out
+          <button className="icon-button" onClick={logout} aria-label="Log out" title="Log out">
+            <Icon name="logout" />
           </button>
         </div>
       </aside>
 
       <main className="content">
-        <Page user={user} dataVersion={dataVersion} onChanged={refresh} />
+        {onAssistantPage ? (
+          <Assistant user={user} onDataChanged={refresh} variant="page" />
+        ) : (
+          <Page
+            key={`${route.page}/${route.id ?? ''}/${route.query}`}
+            id={route.id}
+            route={route}
+            user={user}
+            dataVersion={dataVersion}
+            onChanged={refresh}
+          />
+        )}
       </main>
 
-      {assistantOpen ? (
-        <Assistant user={user} onClose={() => setAssistantOpen(false)} onDataChanged={refresh} />
-      ) : (
-        <button className="assistant-fab" onClick={() => setAssistantOpen(true)}>
-          Ask the assistant
-        </button>
-      )}
+      {!onAssistantPage &&
+        (assistantOpen ? (
+          <Assistant user={user} onClose={() => setAssistantOpen(false)} onDataChanged={refresh} />
+        ) : (
+          <button className="assistant-fab" onClick={() => setAssistantOpen(true)}>
+            <Icon name="assistant" /> Ask AI
+          </button>
+        ))}
     </div>
   )
 }

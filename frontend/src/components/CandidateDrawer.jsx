@@ -55,7 +55,10 @@ export default function CandidateDrawer({ id, user, dataVersion, onClose, onChan
           <>
             <h2>{c.full_name}</h2>
             <p className="muted">
-              {c.job_title ?? 'No job'} · <StageBadge stage={c.stage} />
+              {c.job_title ?? 'No job'} · <StageBadge stage={c.stage} /> ·{' '}
+              <a href={`#/candidates/${c.id}`} onClick={onClose}>
+                Open full profile
+              </a>
             </p>
 
             {c.can_edit ? (
@@ -88,6 +91,8 @@ export default function CandidateDrawer({ id, user, dataVersion, onClose, onChan
               <dd>{noticeText(c.notice_period_days)}</dd>
               <dt>Experience</dt>
               <dd>{c.experience_years !== null ? `${Number(c.experience_years)} years` : '—'}</dd>
+              <dt>Education</dt>
+              <dd>{c.education || '—'}</dd>
               <dt>Location</dt>
               <dd>{c.location || '—'}</dd>
               <dt>Skills</dt>

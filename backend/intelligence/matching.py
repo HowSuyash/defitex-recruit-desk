@@ -150,7 +150,8 @@ def analyze(candidate: Candidate, job) -> dict:
                            "detail": f"{len(pref_matched)} of {len(req.preferred)} evidenced"})
     direct_required = [m["skill"] for m in req_matched if m["kind"] == "direct"]
     if direct_required:
-        strengths.append(f"Has {len(direct_required)} of {len(req.required)} required skills: {', '.join(direct_required)}")
+        strengths.append(f"Lists {len(direct_required)} of {len(req.required)} required skills directly: "
+                         f"{', '.join(direct_required)}")
     for m in req_matched + pref_matched:
         if m["kind"] == "implied":
             strengths.append(f"{m['skill']} is implied by {m['via']} (half credit)")
