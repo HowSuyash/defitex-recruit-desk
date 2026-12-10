@@ -10,15 +10,16 @@ stay tied to real data.
 """
 
 import json
+import logging
 from dataclasses import dataclass, field
 
-from django.db.models import Count
+from django.db.models import Count, Q
 from rest_framework.exceptions import APIException
 
 from intelligence.matching import analyze, compare_candidates, rank_candidates
-from recruit.insights import pipeline_summary, stuck_candidates
-from recruit.models import Candidate, Job, Stage
-from recruit.permissions import can_edit_candidate, ensure_can_edit_candidate
+from recruit.insights import pipeline_summary, recruitment_summary, stuck_candidates
+from recruit.models import Candidate, Job, Role, Stage
+from recruit.permissions import can_edit_candidate, ensure_can_edit_candidate, role_of
 from recruit.services import check_stage_transition
 from recruit.views import filter_candidates
 
@@ -27,8 +28,19 @@ from .retrieval import search_chunks
 from .safety import UNTRUSTED_NOTE, untrusted
 from .validation import validate_arguments
 
+logger = logging.getLogger(__name__)
+
 OPEN_STAGES = [Stage.APPLIED, Stage.SCREENING, Stage.INTERVIEW, Stage.OFFER]
 MAX_PROPOSALS_PER_TURN = 10
+# Tools a plan step can name (everything but the planner itself).
+PLANNABLE_TOOLS = [
+    "search_jobs", "get_job", "search_candidates", "get_candidate", "search_documents", "rank_candidates_for_job",
+    "analyze_candidate_match", "compare_candidates", "pipeline_summary", "find_stuck_candidates",
+    "recruitment_summary", "propose_update",
+]
+# Who may call what. Checked in run_tool before any tool runs, from the logged-in
+# user's role, never from anything the model says.
+WRITE_TOOLS = {"propose_update"}
 
 
 def _spec(name, description, properties=None, required=None):
@@ -55,7 +67,35 @@ TOOL_SPECS = [
           }),
     _spec("get_candidate", "Full details for one candidate, including notes, resume excerpt and recent activity.",
           {"candidate_id": {"type": "integer", "minimum": 1}}, ["candidate_id"]),
-    _spec("list_jobs", "All jobs with owner recruiter, requirements, and how many candidates are in each stage."),
+    _spec("search_jobs",
+          "Find jobs (and their ids). All filters are optional; with none, every job is returned. Each job has its "
+          "owner recruiter, skill requirements and how many candidates are in each stage.",
+          {
+              "text": {"type": "string", "maxLength": 200, "description": "Matches title, department or location."},
+              "status": {"type": "string", "enum": Job.Status.values},
+          }),
+    _spec("get_job",
+          "One job's full requirements: description excerpt, required and preferred skills, minimum experience, "
+          "qualifications, owner, and candidates per stage.",
+          {"job_id": {"type": "integer", "minimum": 1}}, ["job_id"]),
+    _spec("recruitment_summary",
+          "Recruitment report for the last `days` days, for all jobs or one job: totals and active candidates, "
+          "candidates per stage, candidates added, stage moves in the period, and how many are stuck.",
+          {"days": {"type": "integer", "minimum": 1, "maximum": 365, "description": "Default 30."},
+           "job_id": {"type": "integer", "minimum": 1}}),
+    _spec("plan_workflow",
+          "For a request that needs two or more tools, call this FIRST with the steps you will take, in order. "
+          "The plan is shown to the user and each step is ticked off as the matching tool runs. It does not run "
+          "anything itself.",
+          {"steps": {"type": "array", "minItems": 2, "maxItems": 8, "items": {
+              "type": "object",
+              "properties": {
+                  "title": {"type": "string", "minLength": 1, "maxLength": 120,
+                            "description": "What this step does, for the user, e.g. 'Rank Python Developer applicants'."},
+                  "tool": {"type": "string", "enum": PLANNABLE_TOOLS},
+              },
+              "required": ["title", "tool"],
+          }}}, ["steps"]),
     _spec("search_documents",
           "Search uploaded policy documents (hiring policy, notice period rules, referral bonus, etc.). "
           "Returns the most relevant passages.",
@@ -110,9 +150,11 @@ SPECS_BY_NAME = {s["function"]["name"]: s["function"]["parameters"] for s in TOO
 @dataclass
 class ToolContext:
     user: object
+    workflow: object = None                         # the Workflow these calls belong to, if any
     sources: dict = field(default_factory=dict)     # source_id -> source dict shown to the user
     actions: list = field(default_factory=list)     # PendingActions created this turn
     counters: dict = field(default_factory=dict)
+    plan: list = field(default_factory=list)        # steps declared with plan_workflow
 
     def add_source(self, source_id: str, kind: str, label: str, detail: str = "", **extra) -> str:
         self.sources[source_id] = {"id": source_id, "kind": kind, "label": label, "detail": detail, **extra}
@@ -202,19 +244,73 @@ def get_candidate(ctx: ToolContext, candidate_id):
     return data
 
 
-def list_jobs(ctx: ToolContext):
-    jobs = []
-    for job in Job.objects.select_related("recruiter"):
-        counts = dict(job.candidates.values_list("stage").annotate(n=Count("id")))
-        jobs.append({
-            "source_id": _job_source(ctx, job), "id": job.id, "title": job.title, "department": job.department,
-            "location": job.location, "status": job.status,
-            "recruiter": job.recruiter.username if job.recruiter else None,
-            "required_skills": job.required_skills, "preferred_skills": job.preferred_skills,
-            "min_experience_years": float(job.min_experience_years) if job.min_experience_years is not None else None,
-            "candidates_by_stage": {s: counts.get(s, 0) for s in Stage.values},
-        })
+def _stage_counts(job: Job) -> dict:
+    counts = dict(job.candidates.values_list("stage").annotate(n=Count("id")))
+    return {s: counts.get(s, 0) for s in Stage.values}
+
+
+def _min_exp(job: Job):
+    return float(job.min_experience_years) if job.min_experience_years is not None else None
+
+
+def search_jobs(ctx: ToolContext, text=None, status=None):
+    qs = Job.objects.select_related("recruiter")
+    if text:
+        qs = qs.filter(Q(title__icontains=text) | Q(department__icontains=text) | Q(location__icontains=text))
+    if status:
+        qs = qs.filter(status=status)
+    jobs = [{
+        "source_id": _job_source(ctx, job), "id": job.id, "title": job.title, "department": job.department,
+        "location": job.location, "status": job.status,
+        "recruiter": job.recruiter.username if job.recruiter else None,
+        "required_skills": job.required_skills, "preferred_skills": job.preferred_skills,
+        "min_experience_years": _min_exp(job), "candidates_by_stage": _stage_counts(job),
+    } for job in qs]
+    if not jobs:
+        sid = ctx.add_source(f"search:{ctx.next_id('search')}", "search", "Job search",
+                             f"text = {text or '-'}; status = {status or 'any'} → 0 jobs")
+        return {"jobs": [], "search_source_id": sid, "note": "No job matches. Try search_jobs with no filters."}
     return {"jobs": jobs}
+
+
+def get_job(ctx: ToolContext, job_id):
+    job = _job(job_id)
+    if not job:
+        return {"error": f"No job with id {job_id}. Call search_jobs to find the right id."}
+    return {
+        "source_id": _job_source(ctx, job), "id": job.id, "title": job.title, "department": job.department,
+        "location": job.location, "status": job.status,
+        "recruiter": job.recruiter.username if job.recruiter else None,
+        "required_skills": job.required_skills, "preferred_skills": job.preferred_skills,
+        "min_experience_years": _min_exp(job), "qualifications": job.qualifications,
+        # Written by people, so treated like any other untrusted text the model reads.
+        "description_excerpt": untrusted(job.description[:1500]) if job.description else None,
+        "candidates_by_stage": _stage_counts(job),
+        "you_can_edit_its_candidates": role_of(ctx.user) == Role.ADMIN or job.recruiter_id == ctx.user.id,
+    }
+
+
+def recruitment_summary_tool(ctx: ToolContext, days=30, job_id=None):
+    job = None
+    if job_id is not None:
+        job = _job(job_id)
+        if not job:
+            return {"error": f"No job with id {job_id}."}
+    summary = recruitment_summary(days, job_id)
+    scope = job.title if job else "all jobs"
+    summary["scope"] = scope
+    summary["source_id"] = ctx.add_source(
+        f"summary:{ctx.next_id('summary')}", "summary", f"Recruitment summary · {scope} · last {days} days",
+        f"{summary['active']} active of {summary['total']}; {summary['added_in_period']} added; "
+        f"{summary['changes_in_period']} changes; {summary['stuck_count']} stuck",
+        job_id=job_id)
+    return summary
+
+
+def plan_workflow(ctx: ToolContext, steps):
+    ctx.plan = [{"title": s["title"].strip(), "tool": s["tool"], "status": "pending"} for s in steps]
+    return {"ok": True, "steps": len(ctx.plan),
+            "message": "Plan recorded and shown to the user. Now run the steps in order."}
 
 
 def search_documents(ctx: ToolContext, query):
@@ -243,7 +339,7 @@ def _match_source(ctx: ToolContext, job: Job, row: dict) -> str:
 def rank_candidates_for_job(ctx: ToolContext, job_id, pool="applicants", limit=5):
     job = _job(job_id)
     if not job:
-        return {"error": f"No job with id {job_id}. Call list_jobs to find the right id."}
+        return {"error": f"No job with id {job_id}. Call search_jobs to find the right id."}
     _job_source(ctx, job)
     rows = rank_candidates(job, pool=pool)
     total = len(rows)
@@ -349,6 +445,11 @@ def propose_update(ctx: ToolContext, candidate_id, reason="", stage=None, notice
         changes["append_note"] = note.strip()[:1000]
     if not changes:
         return {"error": "That would not change anything: the candidate already has those values."}
+    duplicate = PendingAction.objects.filter(candidate=c, requested_by=ctx.user, changes=changes,
+                                             status=PendingAction.Status.PENDING).first()
+    if duplicate:
+        return {"error": f"The same change for {c.full_name} is already waiting for approval "
+                         f"(proposal #{duplicate.id}). Don't propose it again; point the user to that card."}
 
     # Check now so the user is not asked to approve something that would fail.
     # The same checks run again at approval time (see actions.py).
@@ -364,7 +465,8 @@ def propose_update(ctx: ToolContext, candidate_id, reason="", stage=None, notice
 
     previous = {f: getattr(c, f) for f in EDITABLE if f in changes}
     action = PendingAction.objects.create(
-        candidate=c, requested_by=ctx.user, changes=changes, previous=previous, reason=(reason or "")[:500]
+        candidate=c, requested_by=ctx.user, changes=changes, previous=previous, reason=(reason or "")[:500],
+        workflow=ctx.workflow,
     )
     ctx.actions.append(action)
     summary = _candidate_summary(ctx, c)
@@ -379,15 +481,19 @@ def propose_update(ctx: ToolContext, candidate_id, reason="", stage=None, notice
 TOOLS = {
     "search_candidates": search_candidates,
     "get_candidate": get_candidate,
-    "list_jobs": list_jobs,
+    "search_jobs": search_jobs,
+    "get_job": get_job,
     "search_documents": search_documents,
     "rank_candidates_for_job": rank_candidates_for_job,
     "analyze_candidate_match": analyze_candidate_match,
     "compare_candidates": compare_candidates_tool,
     "pipeline_summary": pipeline_summary_tool,
     "find_stuck_candidates": find_stuck_candidates,
+    "recruitment_summary": recruitment_summary_tool,
+    "plan_workflow": plan_workflow,
     "propose_update": propose_update,
 }
+assert set(TOOLS) == set(SPECS_BY_NAME), "every tool needs a spec and every spec a tool"
 
 
 def run_tool(ctx: ToolContext, name: str, arguments: str | dict) -> dict:
@@ -409,4 +515,14 @@ def run_tool(ctx: ToolContext, name: str, arguments: str | dict) -> dict:
     problems = validate_arguments(SPECS_BY_NAME[name], args)
     if problems:
         return {"error": f"Invalid arguments for {name}: {'; '.join(problems)}."}
-    return fn(ctx, **args)
+
+    role = role_of(ctx.user)
+    if not role:
+        return {"error": "Not allowed: you need to be signed in."}
+    if name in WRITE_TOOLS and role not in (Role.ADMIN, Role.RECRUITER):
+        return {"error": "Not allowed: your role is read-only, so you cannot propose changes."}
+    try:
+        return fn(ctx, **args)
+    except Exception:  # a bug or a database problem must not crash the whole request
+        logger.exception("Tool %s failed", name)
+        return {"error": f"The {name} tool failed unexpectedly. Nothing was changed. Tell the user it failed."}

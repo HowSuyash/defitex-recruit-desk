@@ -27,6 +27,8 @@ def _check(name: str, value, schema: dict) -> str | None:
         return f"'{name}' must be at least {schema['minimum']}"
     if "maximum" in schema and value > schema["maximum"]:
         return f"'{name}' must be at most {schema['maximum']}"
+    if "minLength" in schema and len(value.strip()) < schema["minLength"]:
+        return f"'{name}' must not be empty"
     if "maxLength" in schema and len(value) > schema["maxLength"]:
         return f"'{name}' must be at most {schema['maxLength']} characters"
     if expected == "array":
@@ -38,6 +40,10 @@ def _check(name: str, value, schema: dict) -> str | None:
             error = _check(f"{name}[{i}]", item, schema.get("items", {}))
             if error:
                 return error
+    if expected == "object" and "properties" in schema:
+        problems = validate_arguments(schema, value)
+        if problems:
+            return f"'{name}': {problems[0]}"
     return None
 
 

@@ -6,6 +6,7 @@ from . import eval_views, views
 router = DefaultRouter()
 router.register("documents", views.DocumentViewSet, basename="document")
 router.register("actions", views.PendingActionViewSet, basename="action")
+router.register("workflows", views.WorkflowViewSet, basename="workflow")
 
 urlpatterns = [
     path("chat/", views.chat),

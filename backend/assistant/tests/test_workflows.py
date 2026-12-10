@@ -109,11 +109,11 @@ class ShortlistWorkflowTests(APITestCase):
                           f"- Ben matches Python only [{b['match_source_id']}].\n"
                           f"Two shortlist proposals are waiting for your approval [{ranking['ranking_source_id']}].")
 
-        llm = FakeLLM(call("list_jobs"), rank_step, propose_step, final)
+        llm = FakeLLM(call("search_jobs"), rank_step, propose_step, final)
         result = run_agent(self.w["riya"], "Find the best Python Developer candidates and shortlist them", llm=llm)
 
         self.assertEqual([t["tool"] for t in result["trace"]],
-                         ["list_jobs", "rank_candidates_for_job", "propose_update", "propose_update"])
+                         ["search_jobs", "rank_candidates_for_job", "propose_update", "propose_update"])
         self.assertTrue(result["grounded"])
         self.assertIn(f"match:{job_id}:{self.strong.id}", [s["id"] for s in result["sources"]])
         self.assertEqual(len(result["actions"]), 2)

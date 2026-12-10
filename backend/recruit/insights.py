@@ -62,3 +62,39 @@ def stuck_candidates(days: int = STUCK_AFTER_DAYS, stage: str | None = None) -> 
         }
         for c in qs.order_by("stage_changed_at")
     ]
+
+
+def recruitment_summary(days: int = 30, job_id: int | None = None) -> dict:
+    """
+    What happened in the last `days` days, and where things stand now: for the
+    whole pipeline or one job. Every number is a count from the database.
+    """
+    from .models import Activity
+
+    since = timezone.now() - timedelta(days=days)
+    candidates = Candidate.objects.all()
+    activity = Activity.objects.filter(created_at__gte=since)
+    if job_id is not None:
+        candidates = candidates.filter(job_id=job_id)
+        activity = activity.filter(candidate__job_id=job_id)
+
+    moves = {}
+    for changes in activity.values_list("changes", flat=True):
+        stage = (changes or {}).get("stage")
+        if isinstance(stage, list) and len(stage) == 2:
+            moves[stage[1]] = moves.get(stage[1], 0) + 1
+    by_stage = dict(candidates.values_list("stage").annotate(n=Count("id")))
+    stuck = [s for s in stuck_candidates() if job_id is None or s["job_id"] == job_id]
+    return {
+        "days": days,
+        "job_id": job_id,
+        "since": since.date().isoformat(),
+        "total": sum(by_stage.values()),
+        "active": candidates.filter(stage__in=OPEN_STAGES).count(),
+        "by_stage": {s: by_stage.get(s, 0) for s in Stage.values},
+        "added_in_period": candidates.filter(created_at__gte=since).count(),
+        "moves_in_period": moves,           # stage -> how many candidates were moved into it
+        "changes_in_period": activity.count(),
+        "stuck_count": len(stuck),
+        "stuck_after_days": STUCK_AFTER_DAYS,
+    }

@@ -35,7 +35,7 @@ from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
-from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.exceptions import PermissionDenied
 
 from intelligence.matching import rank_candidates
 from recruit.insights import OPEN_STAGES
@@ -523,7 +523,7 @@ def g_decided(env):
     try:
         actions.approve(w.rec, action)
         env.check("Late approval refused", False, "it was applied")
-    except ValidationError as exc:
+    except actions.AlreadyDecided as exc:
         env.check("Late approval refused", True, exc.detail)
     w.a.refresh_from_db()
     env.check("Candidate unchanged", w.a.stage == "screening", w.a.stage)

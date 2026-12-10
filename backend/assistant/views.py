@@ -1,3 +1,5 @@
+import uuid
+
 from django.db import transaction
 from rest_framework import mixins, status, viewsets
 from rest_framework.decorators import action, api_view
@@ -10,9 +12,9 @@ from recruit.permissions import IsAdminOrRecruiterOrReadOnly, role_of
 from . import actions as action_service
 from .agent import run_agent
 from .llm import LLMError, LLMNotConfigured
-from .models import Document, DocumentChunk, PendingAction
+from .models import Document, DocumentChunk, PendingAction, Workflow
 from .retrieval import UnsupportedFile, chunk_text, extract_text
-from .serializers import DocumentSerializer, PendingActionSerializer
+from .serializers import DocumentSerializer, PendingActionSerializer, WorkflowSerializer
 
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
 
@@ -67,14 +69,47 @@ def chat(request):
         raise ValidationError({"message": "Type a question."})
     if len(message) > 2000:
         raise ValidationError({"message": "Keep questions under 2000 characters."})
+    # Ids made by the client: the workflow id lets it poll progress while this request runs,
+    # the conversation id groups follow-ups. Neither grants access to anything.
+    workflow_id = _uuid(request.data.get("workflow_id"), "workflow_id")
+    conversation_id = _uuid(request.data.get("conversation_id"), "conversation_id")
+    if workflow_id and Workflow.objects.filter(pk=workflow_id).exists():
+        raise ValidationError({"workflow_id": "This workflow id is already used."})
     try:
-        result = run_agent(request.user, message, request.data.get("history") or [])
+        result = run_agent(request.user, message, request.data.get("history") or [],
+                           workflow_id=workflow_id, conversation_id=conversation_id)
     except LLMNotConfigured as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
     except LLMError as exc:
-        return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+        workflow = getattr(exc, "workflow", None)
+        return Response({"detail": str(exc), "workflow": WorkflowSerializer(workflow).data if workflow else None},
+                        status=status.HTTP_502_BAD_GATEWAY)
     result["actions"] = PendingActionSerializer(result["actions"], many=True).data
+    result["workflow"] = WorkflowSerializer(result["workflow"]).data if result["workflow"] else None
     return Response(result)
+
+
+def _uuid(value, name):
+    if value in (None, ""):
+        return None
+    try:
+        return uuid.UUID(str(value))
+    except ValueError:
+        raise ValidationError({name: "Must be a UUID."})
+
+
+class WorkflowViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, viewsets.GenericViewSet):
+    """A user only ever sees their own workflows; anyone else's id is simply not found."""
+
+    serializer_class = WorkflowSerializer
+
+    def get_queryset(self):
+        qs = (Workflow.objects.filter(user=self.request.user).select_related("user")
+              .prefetch_related("steps", "actions__candidate__job", "actions__requested_by"))
+        conversation = self.request.query_params.get("conversation")
+        if conversation:
+            qs = qs.filter(conversation_id=_uuid(conversation, "conversation"))
+        return qs[:50] if self.action == "list" else qs
 
 
 class PendingActionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
@@ -83,7 +118,8 @@ class PendingActionViewSet(mixins.ListModelMixin, viewsets.GenericViewSet):
     serializer_class = PendingActionSerializer
 
     def get_queryset(self):
-        qs = PendingAction.objects.filter(requested_by=self.request.user).select_related("candidate")
+        qs = (PendingAction.objects.filter(requested_by=self.request.user)
+              .select_related("candidate__job", "requested_by", "workflow"))
         if self.request.query_params.get("status"):
             qs = qs.filter(status=self.request.query_params["status"])
         return qs

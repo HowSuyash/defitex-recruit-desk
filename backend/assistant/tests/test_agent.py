@@ -145,7 +145,7 @@ class SafeActionTests(APITestCase):
         self.w["priya"].refresh_from_db()
         self.assertEqual(self.w["priya"].stage, "screening")
         again = self.client.post(f"/api/assistant/actions/{result['actions'][0].id}/approve/")
-        self.assertEqual(again.status_code, 400)  # a decided proposal cannot be approved later
+        self.assertEqual(again.status_code, 409)  # a decided proposal cannot be approved later
 
     def test_viewer_cannot_even_propose(self):
         def final(messages):
