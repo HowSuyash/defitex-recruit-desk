@@ -25,7 +25,19 @@ class JobSerializer(serializers.ModelSerializer):
     class Meta:
         model = Job
         fields = ["id", "title", "department", "location", "status", "description",
+                  "required_skills", "preferred_skills", "min_experience_years", "qualifications",
                   "recruiter", "recruiter_name", "candidate_count", "created_at"]
+
+
+class ActivityFeedSerializer(serializers.ModelSerializer):
+    """Activity across all candidates, for the audit log page."""
+
+    actor = serializers.CharField(source="actor.username", read_only=True, default=None)
+    candidate_name = serializers.CharField(source="candidate.full_name", read_only=True)
+
+    class Meta:
+        model = Activity
+        fields = ["id", "candidate", "candidate_name", "actor", "via", "summary", "changes", "created_at"]
 
 
 class ActivitySerializer(serializers.ModelSerializer):
@@ -43,9 +55,9 @@ class CandidateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Candidate
         fields = ["id", "full_name", "email", "phone", "job", "job_title", "stage", "experience_years",
-                  "notice_period_days", "location", "skills", "source", "applied_on", "notes",
-                  "can_edit", "created_at", "updated_at"]
-        read_only_fields = ["created_at", "updated_at"]
+                  "notice_period_days", "location", "skills", "source", "applied_on", "education", "notes",
+                  "can_edit", "stage_changed_at", "created_at", "updated_at"]
+        read_only_fields = ["stage_changed_at", "created_at", "updated_at"]
 
     def get_can_edit(self, candidate):
         request = self.context.get("request")
@@ -56,4 +68,11 @@ class CandidateDetailSerializer(CandidateSerializer):
     activities = ActivitySerializer(many=True, read_only=True)
 
     class Meta(CandidateSerializer.Meta):
-        fields = CandidateSerializer.Meta.fields + ["activities"]
+        fields = CandidateSerializer.Meta.fields + ["resume_text", "activities"]
+
+
+class CandidateWriteSerializer(CandidateSerializer):
+    """Create/update also accepts resume text (from a reviewed resume upload)."""
+
+    class Meta(CandidateSerializer.Meta):
+        fields = CandidateSerializer.Meta.fields + ["resume_text"]

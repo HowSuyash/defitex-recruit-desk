@@ -1,23 +1,29 @@
-Candidate Name, E-mail ,Mobile No,Applied For,Status,Exp,Notice Period,City,Key Skills,Source,Date Applied,Remarks,Internal ID
-  priya NAIR ,Priya.Nair@Gmail.com ,98765 43210,Backend Engineer (Django),Interview,4 yrs,30 days,Bengaluru,"Python, Django, PostgreSQL, python",LinkedIn,03/11/2026,Strong DRF knowledge,X-001
-Rahul Verma,rahul.verma@outlook.com,+91-9123456780,backend engineer (django),screening,2.5,Immediate,Noida,Python; Flask; AWS,Naukri,2026-11-05,,X-002
-ANANYA SINGH,ananya.singh@yahoo.in,09988776655,Frontend Developer  (React),intvw,3 years,2 months,Gurgaon,"React, TypeScript, CSS",Referral,5 Nov 2026,,X-003
-rahul verma,RAHUL.VERMA@OUTLOOK.COM,,Backend Engineer (Django),Screening,,,Noida,,,,Prefers hybrid work,X-004
-Karan Mehta,karan.mehta@gmail,9811122233,Data Analyst,Applied,fresher,15 days,Delhi,"SQL, Excel, Power BI",Campus,07-11-2026,,X-005
-,noname@example.com,9000000001,Data Analyst,Applied,1,30,Delhi,SQL,Naukri,08/11/2026,,X-006
-Sneha Kapoor,,,HR Executive,Offer,5,1 month,Gurgaon,"Recruitment, Onboarding",Indeed,,,X-007
-Arjun Rao,arjun.rao@gmail.com,+91 99887 66554,Backend Engineer (Django),Offer Sent,6 yrs,60 days,Hyderabad,"Django, Celery, Redis",LinkedIn,"Nov 2, 2026",Negotiating CTC,X-008
-Fatima Sheikh,fatima.sheikh@gmail.com,8800112233,Frontend Developer (React),rejected,1.5 yrs,N/A,Mumbai,"React, Redux",Naukri,01.11.2026,Weak on JS fundamentals,X-009
-Vikram Joshi,vikram.joshi@protonmail.com,9876501234,data analyst,L2 done,four years,15-30 days,Pune,"Python, Pandas, Tableau",Referral,10/11/2026,,X-010
-Neha Gupta,neha.gupta@gmail.com,9810098100,Sales Associate,New,2y 6m,2 weeks,Delhi,"Sales, CRM",Walk-in,8-Nov-26,,X-011
-Aditya Kumar,aditya.kumar@gmail.com,12345,Frontend Developer (React),Shortlisted,3+ years,serving notice,Noida,Vue / React / JavaScript,LinkedIn,12/11/2026,,X-012
-,,,,,,,,,,,,
-Ishita Bose,mailto:ishita.bose@gmail.com,+91 98300 12345,HR Executive,Hired,4,0,Kolkata,HR Ops,Referral,20 Oct 2026,Joined 1 Dec,X-014
-Mohammed Irfan,irfan.m@gmail.com,9845098450,Backend Engineer (Django),Phone Screen,5 years,90 days,Bengaluru,"Java, Spring, Django",Naukri,13/11/2026,,X-015
-Pooja Sharma,pooja.sharma@gmail.com,9711122334,Data Analyst,Interview scheduled,2,Immediately,Gurgaon,"SQL, Python",LinkedIn,14/11/2026,,X-016
-Rohan Das,rohan.das@gmail.com,9433112233,Frontend Developer (React),Offer declined,5,30,Kolkata,"React, Next.js",Referral,02/11/2026,,X-017
-Ananya Singh,ananya.s@gmail.com,+91 99887 76655,Frontend Developer (React),Interview,3,,Gurgaon,"React, Jest",Referral,05/11/2026,Second email on file,X-018
-Deepak Yadav,deepak.yadav@gmail.com,9999888877,Backend Engineer (Django),??,3.5 yrs,45 days,Noida,"Django, React",Indeed,31/02/2026,,X-019
-Meghna Iyer,meghna.iyer@gmail.com,9876012345,Frontend Developer (React),Screening,7 yrs,3 months,Chennai,"React, Angular, Leadership",LinkedIn,2026/11/15,,X-020
-Sameer Khan,sameer.khan@gmail.com,9123409876,Data Analyst,applied,1,1 week,Lucknow,"Excel, SQL",Campus,16-11-2026,,X-021
-Tanvi Desai,TANVI.DESAI@GMAIL.COM,9820098200,HR Executive,Screening,3,Immediate joiner,Mumbai,Payroll; HRMS,Naukri,17/11/2026,,X-022
+Candidate Name, E-mail ,Mobile No,Applied For,Status,Exp,Notice Period,City,Key Skills,Source,Date Applied,Remarks,Qualification,Internal ID
+  priya NAIR ,Priya.Nair@Gmail.com ,98765 43210,Backend Engineer (Django),Interview,4 yrs,30 days,Bengaluru,"Python, Django, PostgreSQL, python",LinkedIn,03/11/2026,Strong DRF knowledge,B.Tech Computer Science,X-001
+Rahul Verma,rahul.verma@outlook.com,+91-9123456780,backend engineer (django),screening,2.5,Immediate,Noida,Python; Flask; AWS,Naukri,2026-11-05,,MCA,X-002
+ANANYA SINGH,ananya.singh@yahoo.in,09988776655,Frontend Developer  (React),intvw,3 years,2 months,Gurgaon,"React, TypeScript, CSS",Referral,5 Nov 2026,,B.Tech IT,X-003
+rahul verma,RAHUL.VERMA@OUTLOOK.COM,,Backend Engineer (Django),Screening,,,Noida,,,,Prefers hybrid work,,X-004
+Karan Mehta,karan.mehta@gmail,9811122233,Data Analyst,Applied,fresher,15 days,Delhi,"SQL, Excel, Power BI",Campus,07-11-2026,,B.Sc Statistics,X-005
+,noname@example.com,9000000001,Data Analyst,Applied,1,30,Delhi,SQL,Naukri,08/11/2026,,,X-006
+Sneha Kapoor,,,HR Executive,Offer,5,1 month,Gurgaon,"Recruitment, Onboarding",Indeed,,,MBA HR,X-007
+Arjun Rao,arjun.rao@gmail.com,+91 99887 66554,Backend Engineer (Django),Offer Sent,6 yrs,60 days,Hyderabad,"Django, Celery, Redis",LinkedIn,"Nov 2, 2026",Negotiating CTC,B.E. Computer Science,X-008
+Fatima Sheikh,fatima.sheikh@gmail.com,8800112233,Frontend Developer (React),rejected,1.5 yrs,N/A,Mumbai,"React, Redux",Naukri,01.11.2026,Weak on JS fundamentals,BCA,X-009
+Vikram Joshi,vikram.joshi@protonmail.com,9876501234,data analyst,L2 done,four years,15-30 days,Pune,"Python, Pandas, Tableau",Referral,10/11/2026,,M.Sc Statistics,X-010
+Neha Gupta,neha.gupta@gmail.com,9810098100,Sales Associate,New,2y 6m,2 weeks,Delhi,"Sales, CRM",Walk-in,8-Nov-26,,BBA,X-011
+Aditya Kumar,aditya.kumar@gmail.com,12345,Frontend Developer (React),Shortlisted,3+ years,serving notice,Noida,Vue / React / JavaScript,LinkedIn,12/11/2026,,B.Tech Computer Science,X-012
+,,,,,,,,,,,,,
+Ishita Bose,mailto:ishita.bose@gmail.com,+91 98300 12345,HR Executive,Hired,4,0,Kolkata,HR Ops,Referral,20 Oct 2026,Joined 1 Dec,MBA Human Resources,X-014
+Mohammed Irfan,irfan.m@gmail.com,9845098450,Backend Engineer (Django),Phone Screen,5 years,90 days,Bengaluru,"Java, Spring, Django",Naukri,13/11/2026,,B.E. Mechanical,X-015
+Pooja Sharma,pooja.sharma@gmail.com,9711122334,Data Analyst,Interview scheduled,2,Immediately,Gurgaon,"SQL, Python",LinkedIn,14/11/2026,,B.Sc Mathematics,X-016
+Rohan Das,rohan.das@gmail.com,9433112233,Frontend Developer (React),Offer declined,5,30,Kolkata,"React, Next.js",Referral,02/11/2026,,,X-017
+Ananya Singh,ananya.s@gmail.com,+91 99887 76655,Frontend Developer (React),Interview,3,,Gurgaon,"React, Jest",Referral,05/11/2026,Second email on file,,X-018
+Deepak Yadav,deepak.yadav@gmail.com,9999888877,Backend Engineer (Django),??,3.5 yrs,45 days,Noida,"Django, React",Indeed,31/02/2026,,,X-019
+Meghna Iyer,meghna.iyer@gmail.com,9876012345,Frontend Developer (React),Screening,7 yrs,3 months,Chennai,"React, Angular, Leadership",LinkedIn,2026/11/15,,B.Tech IT,X-020
+Sameer Khan,sameer.khan@gmail.com,9123409876,Data Analyst,applied,1,1 week,Lucknow,"Excel, SQL",Campus,16-11-2026,,B.Com,X-021
+Tanvi Desai,TANVI.DESAI@GMAIL.COM,9820098200,HR Executive,Screening,3,Immediate joiner,Mumbai,Payroll; HRMS,Naukri,17/11/2026,,BBA,X-022
+Siddharth Menon,sid.menon@gmail.com,98123 45601,Python Developer,Applied,3 yrs,30 days,Bengaluru,"Python, Django, REST APIs, PostgreSQL, Docker",LinkedIn,18/11/2026,Built payment APIs at a fintech,B.Tech Computer Science,X-023
+Kavya Reddy,kavya.reddy@gmail.com,9701234567,python developer,Screening,1.5 yrs,Immediate,Hyderabad,"Python, Flask, SQL, Git",Naukri,19/11/2026,,B.Sc Computer Science,X-024
+Harsh Agarwal,harsh.agarwal@gmail.com,+91 98100 22334,Python Developer,applied,5 years,60 days,Noida,"Python, FastAPI, AWS, Kubernetes, Redis, PostgreSQL",Referral,20/11/2026,Led a team of four,M.Tech Computer Science,X-025
+Nikita Jain,nikita.jain@gmail.com,9414012345,PYTHON DEVELOPER,New,fresher,Immediate,Jaipur,"Python, Pandas, Machine Learning",Campus,21/11/2026,,BCA,X-026
+Manish Tiwari,manish.tiwari@gmail.com,9890123456,Python Developer,Interview,4 yrs,45 days,Pune,"Java, Spring Boot, Python, Git",Indeed,15/11/2026,,B.E. Mechanical,X-027
+Zoya Ahmed,zoya.ahmed@gmail.com,9958012345,Python Developer,Applied,2 years,15 days,Gurgaon,,LinkedIn,22/11/2026,Resume not received yet,,X-028

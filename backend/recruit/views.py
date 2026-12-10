@@ -8,10 +8,11 @@ from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 
 from .importer import run_import
-from .models import Candidate, Job, Stage
-from .permissions import (IsAdminOrReadOnly, IsAdminOrRecruiterOrReadOnly, can_add_candidate_to_job,
-                          ensure_can_edit_candidate, is_admin)
-from .serializers import CandidateDetailSerializer, CandidateSerializer, JobSerializer, UserSerializer
+from .insights import pipeline_summary, stuck_candidates
+from .models import Activity, Candidate, Job, Stage
+from .permissions import IsAdminOrRecruiterOrReadOnly, can_add_candidate_to_job, ensure_can_edit_candidate, is_admin
+from .serializers import (ActivityFeedSerializer, CandidateDetailSerializer, CandidateSerializer,
+                          CandidateWriteSerializer, JobSerializer, UserSerializer)
 from .services import update_candidate
 
 
@@ -49,12 +50,67 @@ def stats(request):
     return Response({"total": qs.count(), "by_stage": {s: counts.get(s, 0) for s in Stage.values}})
 
 
+@api_view(["GET"])
+def dashboard(request):
+    """Everything the dashboard shows, computed from live data."""
+    from assistant.models import PendingAction
+
+    summary = pipeline_summary()
+    return Response({
+        **summary,
+        "stuck": stuck_candidates(),
+        "pending_approvals": PendingAction.objects.filter(
+            requested_by=request.user, status=PendingAction.Status.PENDING).count(),
+        "recent_activity": ActivityFeedSerializer(
+            Activity.objects.select_related("actor", "candidate")[:8], many=True).data,
+    })
+
+
+@api_view(["GET"])
+def activity_feed(request):
+    """The audit log across all candidates. Filters: via, actor (username), candidate."""
+    qs = Activity.objects.select_related("actor", "candidate")
+    params = request.query_params
+    if params.get("via"):
+        qs = qs.filter(via=params["via"])
+    if params.get("actor"):
+        qs = qs.filter(actor__username=params["actor"])
+    if params.get("candidate"):
+        qs = qs.filter(candidate_id=params["candidate"])
+    return Response(ActivityFeedSerializer(qs[:200], many=True).data)
+
+
+# What a recruiter may change on a job they own. Owner and status stay admin-only.
+RECRUITER_JOB_FIELDS = {"description", "required_skills", "preferred_skills", "min_experience_years", "qualifications"}
+
+
 class JobViewSet(viewsets.ModelViewSet):
     serializer_class = JobSerializer
-    permission_classes = [IsAdminOrReadOnly]
+    permission_classes = [IsAdminOrRecruiterOrReadOnly]
 
     def get_queryset(self):
         return Job.objects.select_related("recruiter").annotate(candidate_count=Count("candidates"))
+
+    def create(self, request, *args, **kwargs):
+        if not is_admin(request.user):
+            raise PermissionDenied("Only admins can create jobs.")
+        return super().create(request, *args, **kwargs)
+
+    def destroy(self, request, *args, **kwargs):
+        if not is_admin(request.user):
+            raise PermissionDenied("Only admins can delete jobs.")
+        return super().destroy(request, *args, **kwargs)
+
+    def update(self, request, *args, **kwargs):
+        if not is_admin(request.user):
+            job = self.get_object()
+            if job.recruiter_id != request.user.id:
+                raise PermissionDenied("You can only edit jobs you own.")
+            extra = set(request.data) - RECRUITER_JOB_FIELDS
+            if extra:
+                raise PermissionDenied(f"Recruiters can only edit the description and requirements, not: {', '.join(sorted(extra))}.")
+        kwargs["partial"] = True
+        return super().update(request, *args, **kwargs)
 
 
 def filter_candidates(qs, params):
@@ -87,7 +143,11 @@ class CandidateViewSet(viewsets.ModelViewSet):
             raise ValidationError("max_notice_days must be a number.")
 
     def get_serializer_class(self):
-        return CandidateDetailSerializer if self.action == "retrieve" else CandidateSerializer
+        if self.action == "retrieve":
+            return CandidateDetailSerializer
+        if self.action in ("create", "update", "partial_update"):
+            return CandidateWriteSerializer
+        return CandidateSerializer
 
     def perform_create(self, serializer):
         if not can_add_candidate_to_job(self.request.user, serializer.validated_data.get("job")):

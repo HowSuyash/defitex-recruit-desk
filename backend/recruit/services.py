@@ -82,6 +82,9 @@ def update_candidate(user, candidate: Candidate, data: dict, via: str = Activity
     if not changes:
         return candidate
 
+    if "stage" in changes:
+        candidate.stage_changed_at = timezone.now()
+
     try:
         candidate.full_clean(exclude=["job"])
     except DjangoValidationError as exc:

@@ -1,0 +1,68 @@
+[
+  {
+    "title": "Backend Engineer (Django)",
+    "department": "Engineering",
+    "location": "Gurgaon",
+    "owner": "riya",
+    "required_skills": "Python, Django, REST APIs, PostgreSQL",
+    "preferred_skills": "Django REST Framework, Docker, Celery, AWS",
+    "min_experience_years": 3,
+    "qualifications": "B.Tech or equivalent degree in Computer Science",
+    "description": "We are hiring a Backend Engineer to build the APIs behind our hiring products.\n\nWhat you will do\n- Design and build REST APIs in Python and Django.\n- Model data in PostgreSQL and keep queries fast.\n- Review code and write tests.\n\nRequirements\n- 3+ years of experience building backend services.\n- Strong Python and Django.\n- Solid PostgreSQL and SQL fundamentals.\n- B.Tech or equivalent degree in Computer Science.\n\nNice to have\n- Django REST Framework, Celery and Redis.\n- Docker and AWS experience.\n\nLocation: Gurgaon, hybrid (3 days in office)."
+  },
+  {
+    "title": "Frontend Developer (React)",
+    "department": "Engineering",
+    "location": "Gurgaon",
+    "owner": "kabir",
+    "required_skills": "JavaScript, React, HTML, CSS",
+    "preferred_skills": "TypeScript, Redux, Next.js, Unit Testing",
+    "min_experience_years": 2,
+    "qualifications": "Bachelor's degree in Computer Science or a related field",
+    "description": "Build fast, accessible interfaces for recruiters.\n\nRequirements\n- 2+ years of experience with JavaScript and React.\n- Strong HTML and CSS.\n- Bachelor's degree in Computer Science or a related field.\n\nNice to have\n- TypeScript, Redux or Next.js.\n- Unit tests with Jest.\n\nLocation: Gurgaon, hybrid."
+  },
+  {
+    "title": "Data Analyst",
+    "department": "Analytics",
+    "location": "Noida",
+    "owner": "riya",
+    "required_skills": "SQL, Excel, Data Analysis",
+    "preferred_skills": "Python, Power BI, Tableau, Statistics",
+    "min_experience_years": 1,
+    "qualifications": "Bachelor's degree in Statistics, Mathematics or Computer Science",
+    "description": "Turn hiring data into decisions.\n\nRequirements\n- 1+ years of experience in data analysis.\n- Strong SQL and Excel.\n- Bachelor's degree in Statistics, Mathematics or Computer Science.\n\nPreferred\n- Python or Pandas for analysis.\n- Dashboards in Power BI or Tableau.\n- Good grounding in statistics.\n\nLocation: Noida, in office."
+  },
+  {
+    "title": "HR Executive",
+    "department": "People",
+    "location": "Gurgaon",
+    "owner": "kabir",
+    "required_skills": "Recruitment, Onboarding, HR Operations",
+    "preferred_skills": "Payroll, HRMS, Labour Law",
+    "min_experience_years": 2,
+    "qualifications": "Bachelor's degree, ideally in Human Resources or Business",
+    "description": "Run day-to-day HR for a growing team.\n\nRequirements\n- 2+ years of experience in recruitment and onboarding.\n- Comfortable with HR operations.\n- Bachelor's degree, ideally in Human Resources or Business.\n\nGood to have\n- Payroll and HRMS tools.\n- Working knowledge of labour law.\n\nLocation: Gurgaon."
+  },
+  {
+    "title": "Python Developer",
+    "department": "Engineering",
+    "location": "Bengaluru",
+    "owner": "riya",
+    "required_skills": "Python, Django, SQL, REST APIs, Git",
+    "preferred_skills": "FastAPI, Docker, AWS, Unit Testing",
+    "min_experience_years": 2,
+    "qualifications": "B.Tech/B.E. in Computer Science or a related field",
+    "description": "Join the platform team building Python services.\n\nResponsibilities\n- Build and maintain REST APIs with Python and Django.\n- Write clean SQL and work with Git every day.\n\nRequirements\n- 2+ years of experience as a Python developer.\n- B.Tech/B.E. in Computer Science or a related field.\n\nNice to have\n- FastAPI, Docker and AWS.\n- Unit testing with pytest.\n\nLocation: Bengaluru, hybrid. Notice period of 30 days or less preferred."
+  },
+  {
+    "title": "Sales Associate",
+    "department": "Sales",
+    "location": "Delhi",
+    "owner": null,
+    "required_skills": "",
+    "preferred_skills": "",
+    "min_experience_years": null,
+    "qualifications": "",
+    "description": ""
+  }
+]

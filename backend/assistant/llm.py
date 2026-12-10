@@ -58,5 +58,38 @@ class OpenAICompatibleLLM:
         )
 
 
+    def complete_json(self, system: str, user: str):
+        """One JSON-only completion. Returns the parsed object, or None if the model did not return valid JSON."""
+        from openai import OpenAIError
+
+        try:
+            response = self.client.chat.completions.create(
+                model=self.model, temperature=0,
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                response_format={"type": "json_object"},
+            )
+        except OpenAIError as exc:
+            raise LLMError(f"The language model request failed: {exc}") from exc
+        return parse_json_object(response.choices[0].message.content or "")
+
+
+def parse_json_object(text: str):
+    """Parse the first {...} block in `text`; None if there isn't a valid one."""
+    import json
+
+    start, end = text.find("{"), text.rfind("}")
+    if start == -1 or end <= start:
+        return None
+    try:
+        value = json.loads(text[start:end + 1])
+    except json.JSONDecodeError:
+        return None
+    return value if isinstance(value, dict) else None
+
+
+def llm_configured() -> bool:
+    return bool(settings.LLM_API_KEY)
+
+
 def get_llm():
     return OpenAICompatibleLLM()

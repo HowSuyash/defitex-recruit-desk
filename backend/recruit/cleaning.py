@@ -38,6 +38,7 @@ HEADER_ALIASES = {
     "source": ["source", "channel", "referred by"],
     "applied_on": ["applied on", "applied", "date", "application date", "date applied"],
     "notes": ["notes", "comments", "remarks"],
+    "education": ["education", "qualification", "qualifications", "degree", "highest qualification"],
 }
 _ALIAS_LOOKUP = {alias: canonical for canonical, aliases in HEADER_ALIASES.items() for alias in aliases}
 

@@ -8,7 +8,7 @@ from .cleaning import clean_csv
 from .models import Activity, Candidate, Job
 
 CANDIDATE_FIELDS = ["full_name", "email", "phone", "stage", "experience_years", "notice_period_days",
-                    "location", "skills", "source", "applied_on", "notes"]
+                    "location", "skills", "source", "applied_on", "education", "notes"]
 
 
 def _title_key(title: str) -> str:

@@ -1,17 +1,21 @@
 """
-Load demo data: four users (one per role), four jobs, the messy sample CSV
-(cleaned through the real importer) and the sample hiring policy.
+Load demo data: four users (one per role), the jobs in sample_data/jobs.json
+(with descriptions and requirements), the messy sample CSV (cleaned through the
+real importer) and the sample hiring policy.
 
     python manage.py seed_demo          # safe to re-run; skips what already exists
     python manage.py seed_demo --reset  # wipe candidates, jobs, documents and proposals first
     python manage.py seed_demo --skip-csv  # leave the CSV for you to import in the app
 """
 
+import json
+from datetime import datetime, time
 from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
+from django.utils import timezone
 
 from assistant.models import Document, PendingAction
 from assistant.views import ingest_document
@@ -28,12 +32,6 @@ USERS = [
     ("meera", "Meera", Role.VIEWER),
 ]
 
-JOBS = [
-    ("Backend Engineer (Django)", "Engineering", "Gurgaon", "riya"),
-    ("Frontend Developer (React)", "Engineering", "Gurgaon", "kabir"),
-    ("Data Analyst", "Analytics", "Noida", "riya"),
-    ("HR Executive", "People", "Gurgaon", "kabir"),
-]
 
 
 class Command(BaseCommand):
@@ -63,10 +61,13 @@ class Command(BaseCommand):
             Profile.objects.update_or_create(user=user, defaults={"role": role})
             users[username] = user
 
-        for title, department, location, owner in JOBS:
-            Job.objects.get_or_create(
-                title=title, defaults={"department": department, "location": location, "recruiter": users[owner]}
-            )
+        for spec in json.loads((SAMPLE_DIR / "jobs.json").read_text(encoding="utf-8")):
+            Job.objects.update_or_create(title=spec["title"], defaults={
+                "department": spec["department"], "location": spec["location"],
+                "recruiter": users.get(spec["owner"]), "description": spec["description"],
+                "required_skills": spec["required_skills"], "preferred_skills": spec["preferred_skills"],
+                "min_experience_years": spec["min_experience_years"], "qualifications": spec["qualifications"],
+            })
 
         if skip_csv:
             self.stdout.write("Skipped the CSV: import sample_data/candidates_messy.csv yourself on the Import page.")
@@ -78,6 +79,12 @@ class Command(BaseCommand):
                 f"CSV import: {report['will_import']} imported ({c['fixed']} needed fixes), "
                 f"{c['merged']} duplicates merged, {c['skipped']} skipped."
             )
+            # Demo only: a fresh import has everyone entering their stage today, so
+            # nobody could look "stuck". Pretend each imported candidate entered their
+            # current stage on their application date, which gives the pipeline some age.
+            for candidate in Candidate.objects.filter(applied_on__isnull=False):
+                entered = timezone.make_aware(datetime.combine(candidate.applied_on, time(10)))
+                Candidate.objects.filter(pk=candidate.pk).update(stage_changed_at=entered)
 
         if not Document.objects.filter(filename="hiring_policy.md").exists():
             policy = (SAMPLE_DIR / "hiring_policy.md").read_bytes()

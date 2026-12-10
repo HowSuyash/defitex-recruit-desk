@@ -12,6 +12,8 @@ urlpatterns = [
     path("auth/me/", views.me),
     path("users/", views.users),
     path("stats/", views.stats),
+    path("dashboard/", views.dashboard),
+    path("activity/", views.activity_feed),
     path("import/candidates/", views.import_candidates),
     path("", include(router.urls)),
 ]
