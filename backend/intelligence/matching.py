@@ -24,7 +24,6 @@ Rules that keep it fair and honest:
 """
 
 from dataclasses import dataclass
-from decimal import Decimal
 
 from recruit.models import Candidate, Stage
 
@@ -329,7 +328,3 @@ def suggest_jobs(candidate: Candidate, jobs, limit: int = 3) -> list[dict]:
                         "matched_skills": [m["skill"] for m in analysis["matched_skills"]]})
     out.sort(key=lambda r: -r["score"])
     return out[:limit]
-
-
-def as_decimal(value) -> Decimal | None:
-    return None if value in (None, "") else Decimal(str(value))

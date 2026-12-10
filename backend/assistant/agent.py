@@ -83,6 +83,16 @@ def check_citations(answer: str, valid_ids: set[str]) -> tuple[str, list[str]]:
     return re.sub(r"[ \t]+([.,;:])", r"\1", text).strip(), cited
 
 
+def citation_ids(answer: str) -> list[str]:
+    """Every source id the answer cites, valid or not, in order."""
+    ids = []
+    for match in MARKER_RE.finditer(answer or ""):
+        parts = [p.strip() for p in re.split(r"[,;]", match.group(1))]
+        if all(SOURCE_ID_RE.match(p) for p in parts):
+            ids += [p for p in parts if p not in ids]
+    return ids
+
+
 def _history_messages(history) -> list[dict]:
     messages = []
     for item in (history or [])[-MAX_HISTORY:]:
@@ -128,6 +138,8 @@ def run_agent(user, message: str, history=None, llm=None) -> dict:
     else:
         answer = "I couldn't finish that within my step limit. Try asking a narrower question."
 
+    # Citations to ids no tool returned this turn are invented (or stale): removed, and reported.
+    dropped = [i for i in citation_ids(answer) if i not in ctx.sources]
     answer, cited = check_citations(answer, set(ctx.sources))
     grounded = bool(cited)
     if not cited and not (ctx.actions or tool_errors or ADMITS_RE.search(answer)):
@@ -139,4 +151,5 @@ def run_agent(user, message: str, history=None, llm=None) -> dict:
         "sources": [ctx.sources[s] for s in cited],
         "actions": ctx.actions,
         "trace": trace,
+        "dropped_citations": dropped,
     }
