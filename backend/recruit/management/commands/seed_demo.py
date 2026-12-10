@@ -4,7 +4,7 @@ Load demo data: four users (one per role), the jobs in sample_data/jobs.json
 real importer) and the sample hiring policy.
 
     python manage.py seed_demo          # safe to re-run; skips what already exists
-    python manage.py seed_demo --reset  # wipe candidates, jobs, documents and proposals first
+    python manage.py seed_demo --reset  # wipe candidates, jobs, documents, proposals and eval runs first
     python manage.py seed_demo --skip-csv  # leave the CSV for you to import in the app
 """
 
@@ -17,7 +17,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 from django.utils import timezone
 
-from assistant.models import Document, PendingAction
+from assistant.models import Document, EvalRun, PendingAction
 from assistant.views import ingest_document
 from recruit.importer import run_import
 from recruit.models import Candidate, Job, Profile, Role
@@ -48,7 +48,8 @@ class Command(BaseCommand):
             Candidate.objects.all().delete()
             Job.objects.all().delete()
             Document.objects.all().delete()
-            self.stdout.write("Cleared candidates, jobs, documents and proposals.")
+            EvalRun.objects.all().delete()
+            self.stdout.write("Cleared candidates, jobs, documents, proposals and evaluation runs.")
 
         users = {}
         for username, first_name, role in USERS:

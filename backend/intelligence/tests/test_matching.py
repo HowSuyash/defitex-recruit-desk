@@ -93,6 +93,18 @@ class MatchingTests(TestCase):
         a = analyze(self.candidate(skills="Python", experience_years=1), self.job)
         self.assertIn({"kind": "negative_evidence", "text": "1 years of experience recorded; the job asks for 3+"}, a["gaps"])
 
+    def test_degree_name_alone_does_not_match_the_field(self):
+        def qualification(education, job=self.job):
+            a = analyze(self.candidate(skills="Python", education=education), job)
+            return next(c["score"] for c in a["components"] if c["name"] == "Qualifications")
+
+        self.assertEqual(qualification("B.Tech Computer Science"), 1.0)
+        self.assertEqual(qualification("B.Tech Mechanical"), 0.5)   # right level, different field
+        any_engineering = Job.objects.create(title="Graduate Engineer", required_skills="Python",
+                                             qualifications="B.E. in any engineering discipline")
+        self.assertEqual(qualification("B.E. Mechanical", any_engineering), 1.0)
+        self.assertEqual(qualification("B.Sc Computer Science", any_engineering), 0.5)
+
     def test_no_skill_data_is_not_scored(self):
         a = analyze(self.candidate(experience_years=10), self.job)
         self.assertIsNone(a["score"])

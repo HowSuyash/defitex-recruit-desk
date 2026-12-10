@@ -187,7 +187,7 @@ def analyze(candidate: Candidate, job) -> dict:
     if req.qualifications:
         cand_text = _education_text(candidate)
         job_level, cand_level = degree_level(req.qualifications), degree_level(cand_text)
-        job_fields, cand_fields = degree_fields(req.qualifications), degree_fields(cand_text)
+        job_fields, cand_fields = degree_fields(req.qualifications), degree_fields(cand_text, holder=True)
         education = {"required": req.qualifications, "candidate": cand_text or None}
         if cand_level is None:
             components.append({"name": "Qualifications", "weight": WEIGHTS["qualifications"], "score": None,

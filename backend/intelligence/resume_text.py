@@ -20,7 +20,11 @@ DEGREE_LEVELS = [
 FIELD_WORDS = {
     "computer science": ["computer science", "cse", "computer engineering", "information technology", "b.tech it", "software"],
     "data science": ["data science", "statistics", "mathematics", "analytics"],
-    "engineering": ["engineering", "b.tech", "btech", "b.e", "m.tech"],
+    # Subjects only: a degree name such as B.Tech or B.E. says nothing about the field.
+    "engineering": ["engineering"],
+    "mechanical": ["mechanical"],
+    "electronics": ["electronics", "electrical", "ece", "eee"],
+    "civil": ["civil"],
     "human resources": ["human resources", "hr", "personnel management"],
     "business": ["business", "commerce", "management", "mba", "marketing", "finance"],
 }
@@ -55,10 +59,23 @@ def degree_level(text: str) -> int | None:
     return None
 
 
-def degree_fields(text: str) -> set[str]:
+ENGINEERING_DEGREE_RE = re.compile(r"(?<![a-z])(b\.?\s?tech|b\.?\s?e\b|m\.?\s?tech|m\.?\s?e\b)")
+ENGINEERING_BRANCHES = {"mechanical", "electronics", "civil"}  # not CS: a B.Sc CS is not an engineering degree
+
+
+def degree_fields(text: str, holder: bool = False) -> set[str]:
+    """
+    Fields of study named in `text`. With holder=True (a candidate's own
+    education), an engineering degree or branch also counts as "engineering",
+    so a job asking for "any engineering degree" accepts it. Not for job text:
+    there "B.Tech/B.E. in Computer Science" must not accept every engineer.
+    """
     lowered = f" {(text or '').lower()} "
-    return {field for field, words in FIELD_WORDS.items()
-            if any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", lowered) for w in words)}
+    fields = {field for field, words in FIELD_WORDS.items()
+              if any(re.search(rf"(?<![a-z]){re.escape(w)}(?![a-z])", lowered) for w in words)}
+    if holder and (fields & ENGINEERING_BRANCHES or ENGINEERING_DEGREE_RE.search(lowered)):
+        fields.add("engineering")
+    return fields
 
 
 def lines_mentioning(lines: list[str], skills: set[str], limit: int = 4) -> list[dict]:
