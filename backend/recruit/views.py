@@ -31,6 +31,15 @@ def me(request):
 
 
 @api_view(["GET"])
+def users(request):
+    """Everyone in the app with their role, for picking a job's recruiter."""
+    from django.contrib.auth import get_user_model
+
+    people = get_user_model().objects.filter(is_active=True).order_by("username")
+    return Response(UserSerializer(people, many=True).data)
+
+
+@api_view(["GET"])
 def stats(request):
     """Pipeline counts per stage, optionally for one job."""
     qs = Candidate.objects.all()

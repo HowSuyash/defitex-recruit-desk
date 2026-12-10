@@ -42,7 +42,7 @@ How to answer:
 3. If the tools do not give you the answer, say "I don't know" and say what you checked. Never guess or fill gaps.
 4. You cannot change data directly. If the user asks for a change, call propose_update. Then say that nothing has changed until they approve the card shown below your message. Never claim a change was made.
 5. If a tool returns an error, such as a permission error, explain it plainly.
-6. Be brief. Use a short bulleted list when naming several candidates.
+6. Be brief. Use a short bulleted list ("- ") when naming several candidates. No tables or headings.
 """
 
 MARKER_RE = re.compile(r"\[([^\[\]]+)\]")

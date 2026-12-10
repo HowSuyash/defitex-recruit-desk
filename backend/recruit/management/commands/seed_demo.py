@@ -4,6 +4,7 @@ Load demo data: four users (one per role), four jobs, the messy sample CSV
 
     python manage.py seed_demo          # safe to re-run; skips what already exists
     python manage.py seed_demo --reset  # wipe candidates, jobs, documents and proposals first
+    python manage.py seed_demo --skip-csv  # leave the CSV for you to import in the app
 """
 
 from pathlib import Path
@@ -40,8 +41,9 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Delete existing demo data first.")
+        parser.add_argument("--skip-csv", action="store_true", help="Don't import the sample CSV.")
 
-    def handle(self, *args, reset=False, **options):
+    def handle(self, *args, reset=False, skip_csv=False, **options):
         User = get_user_model()
         if reset:
             PendingAction.objects.all().delete()
@@ -66,13 +68,16 @@ class Command(BaseCommand):
                 title=title, defaults={"department": department, "location": location, "recruiter": users[owner]}
             )
 
-        csv_text = (SAMPLE_DIR / "candidates_messy.csv").read_text(encoding="utf-8")
-        report = run_import(users["admin"], csv_text, commit=True)
-        c = report["counts"]
-        self.stdout.write(
-            f"CSV import: {report['will_import']} imported ({c['fixed']} needed fixes), "
-            f"{c['merged']} duplicates merged, {c['skipped']} skipped."
-        )
+        if skip_csv:
+            self.stdout.write("Skipped the CSV: import sample_data/candidates_messy.csv yourself on the Import page.")
+        else:
+            csv_text = (SAMPLE_DIR / "candidates_messy.csv").read_text(encoding="utf-8")
+            report = run_import(users["admin"], csv_text, commit=True)
+            c = report["counts"]
+            self.stdout.write(
+                f"CSV import: {report['will_import']} imported ({c['fixed']} needed fixes), "
+                f"{c['merged']} duplicates merged, {c['skipped']} skipped."
+            )
 
         if not Document.objects.filter(filename="hiring_policy.md").exists():
             policy = (SAMPLE_DIR / "hiring_policy.md").read_bytes()
