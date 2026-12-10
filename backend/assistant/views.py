@@ -43,7 +43,7 @@ class DocumentViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.D
     def create(self, request):
         upload = request.FILES.get("file")
         if not upload:
-            raise ValidationError({"file": "Attach a .pdf, .md or .txt file."})
+            raise ValidationError({"file": "Attach a .pdf, .docx, .md or .txt file."})
         if upload.size > MAX_UPLOAD_BYTES:
             raise ValidationError({"file": "Files must be under 5 MB."})
         doc = ingest_document(request.user, request.data.get("title", "").strip(), upload.name, upload.read())

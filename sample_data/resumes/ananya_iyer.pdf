@@ -1,0 +1,32 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [5 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>
+endobj
+4 0 obj
+<< /Length 1139 >>
+stream
+BT /F1 11 Tf 15 TL 50 800 Td (Ananya Iyer) Tj T* (ananya.iyer@example.com | +91 98450 11223 | linkedin.com/in/ananya-iyer-demo) Tj T* (Location: Bengaluru) Tj T* (Notice period: 30 days) Tj T* () Tj T* (Summary) Tj T* (Backend developer who builds and runs Python web services.) Tj T* () Tj T* (Experience) Tj T* (Software Engineer, Brightpath Fintech - Jun 2022 - Present) Tj T* (- Built REST APIs in Django and Django REST Framework for a payments product used by 40,000 merchants.) Tj T* (- Moved reporting queries to PostgreSQL views; cut report time from 9 s to 1.2 s.) Tj T* (- Wrote unit tests with pytest; set up Docker images and GitHub Actions CI.) Tj T* (Junior Developer, Nimbus Labs - Jul 2020 - May 2022) Tj T* (- Maintained Flask services and SQL reporting jobs. Used Git daily.) Tj T* () Tj T* (Projects) Tj T* (- Expense tracker: FastAPI + PostgreSQL, deployed on AWS EC2.) Tj T* (- Library CLI in Python with SQLite.) Tj T* () Tj T* (Education) Tj T* (B.Tech in Computer Science, VIT Vellore, 2020) Tj T* () Tj T* (Skills) Tj T* (Python, Django, DRF, Flask, FastAPI, PostgreSQL, SQL, Docker, Git, AWS, Unit Testing) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F1 3 0 R >> >> >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000212 00000 n 
+0000001403 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1529
+%%EOF

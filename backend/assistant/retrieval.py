@@ -29,16 +29,55 @@ class UnsupportedFile(ValueError):
     pass
 
 
+W_NS = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
+
+
+def docx_text(data: bytes) -> str:
+    """Paragraph text from a .docx (Office Open XML) file. Headings become '# ' lines so chunking can use them."""
+    import zipfile
+    from xml.etree import ElementTree
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            root = ElementTree.fromstring(archive.read("word/document.xml"))
+    except (zipfile.BadZipFile, KeyError, ElementTree.ParseError) as exc:
+        raise UnsupportedFile("That .docx file could not be read.") from exc
+    lines = []
+    for para in root.iter(f"{W_NS}p"):
+        parts = []
+        for node in para.iter():
+            if node.tag == f"{W_NS}t":
+                parts.append(node.text or "")
+            elif node.tag == f"{W_NS}tab":
+                parts.append("\t")
+            elif node.tag in (f"{W_NS}br", f"{W_NS}cr"):
+                parts.append("\n")
+        text = "".join(parts).strip()
+        if not text:
+            continue
+        style = para.find(f"{W_NS}pPr/{W_NS}pStyle")
+        if style is not None and (style.get(f"{W_NS}val") or "").lower().startswith(("heading", "title")):
+            text = f"# {text}"
+        lines.append(text)
+    return "\n".join(lines)
+
+
 def extract_text(filename: str, data: bytes) -> str:
     name = filename.lower()
     if name.endswith((".md", ".txt", ".markdown")):
         return data.decode("utf-8", errors="replace")
     if name.endswith(".pdf"):
         from pypdf import PdfReader
+        from pypdf.errors import PdfReadError
 
-        reader = PdfReader(io.BytesIO(data))
-        return "\n\n".join(page.extract_text() or "" for page in reader.pages)
-    raise UnsupportedFile("Upload a .pdf, .md or .txt file.")
+        try:
+            reader = PdfReader(io.BytesIO(data))
+            return "\n\n".join(page.extract_text() or "" for page in reader.pages)
+        except (PdfReadError, ValueError) as exc:
+            raise UnsupportedFile("That PDF could not be read.") from exc
+    if name.endswith(".docx"):
+        return docx_text(data)
+    raise UnsupportedFile("Upload a .pdf, .docx, .md or .txt file.")
 
 
 # ---------------------------------------------------------------- chunking

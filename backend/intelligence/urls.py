@@ -8,4 +8,5 @@ urlpatterns = [
     path("compare/", views.compare),
     path("candidates/<int:candidate_id>/suggested-jobs/", views.suggested_jobs),
     path("analyze-job/", views.analyze_job),
+    path("resume/parse/", views.parse_resume_view),
 ]

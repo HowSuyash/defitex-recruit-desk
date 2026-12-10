@@ -56,7 +56,7 @@ export default function Documents({ user, dataVersion, onChanged }) {
 
       {canUpload && (
         <form className="inline-form" onSubmit={upload}>
-          <input type="file" accept=".pdf,.md,.txt" onChange={(e) => setFile(e.target.files[0] ?? null)} required />
+          <input type="file" accept=".pdf,.docx,.md,.txt" onChange={(e) => setFile(e.target.files[0] ?? null)} required />
           <input placeholder="Title (optional)" value={title} onChange={(e) => setTitle(e.target.value)} />
           <button className="primary" disabled={!file || busy}>
             {busy ? 'Uploading…' : 'Upload'}

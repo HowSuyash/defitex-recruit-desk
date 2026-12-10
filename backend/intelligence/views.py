@@ -3,11 +3,13 @@ from rest_framework.exceptions import NotFound, PermissionDenied, ValidationErro
 from rest_framework.response import Response
 
 from assistant.llm import LLMError, get_llm, llm_configured
+from assistant.retrieval import UnsupportedFile, extract_text
 from recruit.models import Candidate, Job, Role
 from recruit.permissions import role_of
 
 from .matching import analyze, compare_candidates, rank_candidates, suggest_jobs
 from .requirements import analyze_job_description
+from .resume import parse_resume
 
 MAX_COMPARE = 5
 
@@ -83,5 +85,39 @@ def analyze_job(request):
     except LLMError as exc:
         result = analyze_job_description(text)
         result["warning"] = f"The LLM pass failed, so these are rule-based suggestions only. ({exc})"
+    result["llm_available"] = llm_configured()
+    return Response(result)
+
+
+MAX_RESUME_BYTES = 5 * 1024 * 1024
+
+
+@api_view(["POST"])
+def parse_resume_view(request):
+    """
+    Read a resume (PDF, DOCX or text) into a draft candidate for review. Saves
+    nothing: the recruiter checks the draft and saves it through the normal
+    candidate form, where the usual permission checks apply.
+    """
+    if role_of(request.user) not in (Role.ADMIN, Role.RECRUITER):
+        raise PermissionDenied("Only admins and recruiters can add candidates.")
+    upload = request.FILES.get("file")
+    if upload:
+        if upload.size > MAX_RESUME_BYTES:
+            raise ValidationError({"file": "Keep resumes under 5 MB."})
+        try:
+            text = extract_text(upload.name, upload.read())
+        except UnsupportedFile as exc:
+            raise ValidationError({"file": str(exc)})
+        filename = upload.name
+    else:
+        text = str(request.data.get("text", ""))
+        filename = None
+    if not text.strip():
+        raise ValidationError({"file": "Attach a .pdf, .docx or .txt resume, or paste its text."})
+    text = text[:50000]
+    use_llm = str(request.data.get("use_llm", "")).lower() in ("1", "true") and llm_configured()
+    result = parse_resume(text, llm=get_llm() if use_llm else None)
+    result["filename"] = filename
     result["llm_available"] = llm_configured()
     return Response(result)
