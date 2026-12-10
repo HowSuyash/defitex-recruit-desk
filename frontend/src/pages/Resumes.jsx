@@ -174,7 +174,7 @@ function Review({ result, jobs, useLlm, onSaved }) {
                   )}
                 </span>
                 <input type={type ?? 'text'} step={type === 'number' ? '0.1' : undefined} min="0" value={values[key]} onChange={set(key)} />
-                {f[key].evidence && <span className="evidence">“{f[key].evidence}”</span>}
+                {f[key].evidence && <span className="evidence" title={f[key].evidence}>“{f[key].evidence}”</span>}
                 {f[key].note && <span className="evidence warn-text">{f[key].note}</span>}
               </label>
             ))}

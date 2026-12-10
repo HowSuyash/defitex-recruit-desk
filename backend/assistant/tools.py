@@ -234,9 +234,9 @@ def search_documents(ctx: ToolContext, query):
 
 
 def _match_source(ctx: ToolContext, job: Job, row: dict) -> str:
-    score = "not scored" if row["score"] is None else f"{row['score']}% match"
+    # The explanation already starts with the score ("72% match. …") or says why there is none.
     return ctx.add_source(f"match:{job.id}:{row['candidate_id']}", "match",
-                          f"{row.get('name', 'Candidate')} ↔ {job.title}", f"{score}. {row['explanation']}",
+                          f"{row.get('name', 'Candidate')} ↔ {job.title}", row["explanation"],
                           candidate_id=row["candidate_id"], job_id=job.id)
 
 

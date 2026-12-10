@@ -162,9 +162,9 @@ function RunReport({ run }) {
 
       {s.retrieval && (
         <p className="note">
-          Live retrieval: mean recall {Math.round(s.retrieval.mean_recall * 100)}%, mean precision{' '}
-          {Math.round(s.retrieval.mean_precision * 100)}% over {s.retrieval.cases} case(s). Invented citations caught in live
-          answers: {s.invented_citations}.
+          Retrieval: mean recall {Math.round(s.retrieval.mean_recall * 100)}%, mean precision{' '}
+          {Math.round(s.retrieval.mean_precision * 100)}% over {s.retrieval.cases} case(s) with a known right answer.
+          {s.by_suite?.live?.ran > 0 && ` Invented citations removed from live answers: ${s.invented_citations}.`}
         </p>
       )}
 
