@@ -628,7 +628,7 @@ td.skills {
 
 /* ------------------------------------------------------------ assistant */
 
-.assistant {
+.assistant-panel {
   position: sticky;
   top: 0;
   height: 100vh;
@@ -637,17 +637,17 @@ td.skills {
   background: var(--surface);
   border-left: 1px solid var(--border);
 }
-.assistant > header {
+.assistant-panel > header {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   padding: 16px 16px 12px;
   border-bottom: 1px solid var(--border);
 }
-.assistant > header p {
+.assistant-panel > header p {
   margin: 2px 0 0;
 }
-.assistant > header .close {
+.assistant-panel > header .close {
   position: static;
 }
 .messages {
@@ -657,6 +657,9 @@ td.skills {
   display: flex;
   flex-direction: column;
   gap: 14px;
+}
+.messages > * {
+  flex-shrink: 0; /* otherwise long answers get squeezed and overlap */
 }
 .welcome p {
   margin-top: 0;
@@ -780,8 +783,12 @@ td.skills {
 .action-head {
   display: flex;
   justify-content: space-between;
+  align-items: flex-start;
   font-weight: 600;
   gap: 8px;
+}
+.action-head .tag {
+  flex-shrink: 0;
 }
 .action-card ul {
   margin: 6px 0;
@@ -823,7 +830,7 @@ td.skills {
   .shell.with-assistant {
     grid-template-columns: 190px minmax(0, 1fr);
   }
-  .assistant {
+  .assistant-panel {
     position: fixed;
     right: 0;
     width: min(400px, 100%);

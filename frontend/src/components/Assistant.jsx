@@ -108,11 +108,18 @@ function ActionCard({ action, onDecide }) {
   )
 }
 
+const SOURCES_SHOWN = 4
+
 function Sources({ sources, highlighted, onOpenCandidate }) {
+  const [expanded, setExpanded] = useState(false)
   if (!sources.length) return null
+  const highlightedIndex = sources.findIndex((s) => s.id === highlighted)
+  // Clicking a citation further down the list reveals it too.
+  const showAll = expanded || sources.length <= SOURCES_SHOWN || highlightedIndex >= SOURCES_SHOWN
+  const visible = showAll ? sources : sources.slice(0, SOURCES_SHOWN)
   return (
     <ol className="sources">
-      {sources.map((s, i) => (
+      {visible.map((s, i) => (
         <li key={s.id} id={`src-${s.id}`} className={highlighted === s.id ? 'highlight' : ''}>
           <span className="num">{i + 1}</span>
           <div>
@@ -128,6 +135,13 @@ function Sources({ sources, highlighted, onOpenCandidate }) {
           </div>
         </li>
       ))}
+      {!showAll && (
+        <li>
+          <button className="link small" onClick={() => setExpanded(true)}>
+            Show {sources.length - SOURCES_SHOWN} more sources
+          </button>
+        </li>
+      )}
     </ol>
   )
 }
@@ -140,7 +154,8 @@ function Message({ msg, onDecide, onOpenCandidate }) {
   const numbers = Object.fromEntries(msg.sources.map((s, i) => [s.id, i + 1]))
   const cite = (id) => {
     setHighlighted(id)
-    document.getElementById(`src-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    // Wait a tick: the source may only render once highlighted (if it was collapsed).
+    setTimeout(() => document.getElementById(`src-${id}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }))
   }
   return (
     <div className="msg assistant">
@@ -240,7 +255,7 @@ export default function Assistant({ user, onClose, onDataChanged }) {
   }
 
   return (
-    <aside className="assistant">
+    <aside className="assistant-panel">
       <header>
         <div>
           <h2>Assistant</h2>
