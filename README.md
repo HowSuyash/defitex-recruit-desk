@@ -4,7 +4,7 @@ A recruitment platform that replaces a messy spreadsheet. It has an AI assistant
 
 Built for the Defitex Agentic AI Full Stack Intern assignment. **Stack:** Django + Django REST Framework + SQLite, React (Vite, plain CSS, no UI libraries), and any OpenAI-compatible LLM with tool calling (Groq by default).
 
-![The assistant ranking candidates, comparing the top three and preparing two shortlist updates for approval](docs/assistant-shortlist.png)
+![The assistant ranking candidates, showing its plan and steps, the ranked candidates and two shortlist updates waiting for approval](docs/assistant-shortlist.png)
 
 ## What it does
 
@@ -15,8 +15,8 @@ Built for the Defitex Agentic AI Full Stack Intern assignment. **Stack:** Django
 | **AI assistant** | Calls tools to read live data and search uploaded documents (PDF, DOCX, Markdown, text). Every fact is cited with a numbered link to its source. If nothing supports an answer, it says "I don't know". |
 | **Safe actions** | The assistant can only *propose* a stage change, notice-period update or note. Each proposal is an approval card; only the person who asked can approve it, and the server re-checks permissions, stage rules and whether the data changed in the meantime. |
 | **Candidate intelligence** | Job-description analysis, an explainable match score per candidate and job, ranking per job, and side-by-side comparison. |
-| **Multi-step workflows** | "Find the 5 best candidates for Python Developer, compare the top three and prepare shortlist updates": rank → compare → propose, with every proposal waiting for approval. Also: find by skill, pipeline summary, jobs short of candidates, stuck candidates. |
-| **AI Evaluation Lab** | 19 guardrail cases that run without an API key, plus 11 live cases against the real model. Every number is a count of checks that ran. |
+| **Agentic workflows** | "Find the five best candidates for the Python Developer position, compare them, and prepare shortlist updates": the assistant declares a plan, then searches → ranks → compares → proposes. Each step is saved on the server as it runs and shown live as a timeline. Every proposal waits on an approval card, and follow-ups like "compare the first two" use the previous results. Also: find by skill, pipeline and recruitment summaries, jobs short of candidates, stuck candidates. |
+| **AI Evaluation Lab** | 21 guardrail cases that run without an API key, plus 11 live cases against the real model. Every number is a count of checks that ran. |
 | **Resume processing** | Upload a PDF or DOCX. You review each extracted value next to the line it came from, see possible duplicates and suggested jobs, then choose to create a new candidate or update an existing one field by field. Nothing is saved until you choose. |
 
 ![The dashboard: live counts, candidates by stage, jobs below the minimum of active candidates, and recent activity](docs/dashboard.png)
@@ -74,7 +74,8 @@ All passwords are `demo1234`. The login page has one-click buttons for each.
 
 ### Things to try
 
-- As **riya**, ask *"Find the 5 best candidates for the Python Developer position, compare the top three and prepare shortlist updates"*. You get a cited ranking, a comparison and one approval card per proposed move.
+- As **riya**, ask *"Find the five best candidates for the Python Developer position, compare them, and prepare shortlist updates"*. You see the plan and each step live, then get a cited ranking, a comparison and one approval card per proposed move. The full walk-through is in [Demonstration workflow](#demonstration-workflow).
+- Then ask *"Compare the first two"* and *"Prepare an update for the first candidate"*. Type *"Approve"*: nothing changes, and the assistant points you to the card's button.
 - Open **Jobs → Python Developer** and click a candidate: the score is broken down by component, with each matched skill, where it was found, and what is missing.
 - Ask *"Who can join soon?"*: the assistant checks the policy for what "soon" means (30 days), then searches with that limit and cites both.
 - Ask *"What is the salary band for a Data Analyst?"*: the policy doesn't say, so the answer is "I don't know".
@@ -98,20 +99,23 @@ React (Vite)  ──/api──▶  Django REST Framework
 
 ### The agent
 
-`assistant/agent.py` sends the question and tool definitions to the model, runs the tools it calls, feeds results back, and repeats (up to 10 steps). The model never touches the database: it can only call these tools (`assistant/tools.py`), which use the same backend code as the UI.
+`assistant/agent.py` sends the question and tool definitions to the model, runs the tools it calls, feeds results back, and repeats. The model never touches the database: it can only call these tools (`assistant/tools.py`), which use the same backend code as the UI. Every call is validated against the tool's JSON schema, checked against the user's role, and wrapped so a crashing tool returns a plain error to the model ("Nothing was changed") instead of a stack trace.
 
-| Tool | What it does |
-| --- | --- |
-| `search_candidates` | Filter by text or skill, stage, job, max notice days, min experience |
-| `get_candidate` | Full record, notes, resume excerpt, recent activity, and whether *you* may edit it |
-| `list_jobs` | Jobs, owners, requirements and per-stage counts |
-| `search_documents` | Top passages from uploaded documents |
-| `rank_candidates_for_job` | The app's explainable ranking for a job |
-| `analyze_candidate_match` | Full match breakdown for one candidate and job |
-| `compare_candidates` | Requirement-by-requirement matrix for 2–5 candidates |
-| `pipeline_summary` | Counts per stage and jobs with too few active candidates |
-| `find_stuck_candidates` | Candidates with no stage change for N days |
-| `propose_update` | Creates a pending proposal (at most 10 per request). **Changes nothing.** |
+| Tool | What it does | Who can call it |
+| --- | --- | --- |
+| `plan_workflow` | Declares the 2–8 steps the model intends to take; shown to the user as a live checklist | anyone signed in |
+| `search_jobs` | Jobs by text and status, with owners, requirements and per-stage counts | anyone signed in |
+| `get_job` | One job's requirements and description (description marked as untrusted text), and whether *you* may edit its candidates | anyone signed in |
+| `search_candidates` | Filter by text or skill, stage, job, max notice days, min experience | anyone signed in |
+| `get_candidate` | Full record, notes, resume excerpt, recent activity, and whether *you* may edit it | anyone signed in |
+| `search_documents` | Top passages from uploaded documents | anyone signed in |
+| `rank_candidates_for_job` | The app's explainable ranking for a job | anyone signed in |
+| `analyze_candidate_match` | Full match breakdown for one candidate and job | anyone signed in |
+| `compare_candidates` | Requirement-by-requirement matrix for 2–5 candidates | anyone signed in |
+| `pipeline_summary` | Counts per stage and jobs with too few active candidates | anyone signed in |
+| `find_stuck_candidates` | Candidates with no stage change for N days | anyone signed in |
+| `recruitment_summary` | Last N days: candidates added, stage moves, changes, who is stuck | anyone signed in |
+| `propose_update` | Creates a pending proposal (at most 10 per request; an identical pending one is refused). **Changes nothing.** | admin, recruiter (viewer refused before the tool runs) |
 
 **Grounding is enforced in code, not just asked for in the prompt.** Every record a tool returns carries a `source_id` (`candidate:12`, `doc:1:3`, `match:41:143`, `search:1`). After the model answers:
 
@@ -120,6 +124,40 @@ React (Vite)  ──/api──▶  Django REST Framework
 
 An empty search is itself a source, so "nobody matches" is a checkable answer, not a guess.
 
+### The workflow engine
+
+Every question to the assistant runs as a **workflow**, a server-side record of what the agent did (`assistant/models.py`):
+
+| Record | Holds |
+| --- | --- |
+| `Workflow` | id (UUID), user, conversation, instruction, the declared plan with each step's state, current step, answer, sources, error, counts of model and tool calls, start and finish time, **status** (running, awaiting approval, completed, failed, stopped) and **approval status** (not needed, waiting, approved, rejected, partial, failed) |
+| `WorkflowStep` | one tool call: tool, validated arguments, ok or failed, a one-line summary, structured output (ranked candidates, comparison rows, the proposal), duration, and which plan step it served |
+| `PendingAction` | a proposed change, linked to its workflow: field, old value, new value, reason, requester, and its own status (pending, applied, rejected, failed) |
+
+How a run goes:
+
+1. **Plan.** For a multi-step request the model first calls `plan_workflow`. The plan is the model's declaration, so the server only *tracks* it: each tool call marks the first pending plan step for that tool as done or failed, and steps left over at the end are marked skipped. The plan grants nothing.
+2. **Retrieve, rank, compare.** Tool calls run through `run_tool` (schema validation, then the role check, then the tool). Each step is saved as soon as it finishes, so it is visible while the run continues.
+3. **Propose.** `propose_update` writes a `PendingAction` linked to the workflow, whose status becomes *awaiting approval*. Nothing else is written.
+4. **Answer.** The answer goes through the citation filter above.
+5. **Approve or reject.** Only by an explicit click on the card, handled by `assistant/actions.py` (see the security table). After each decision the workflow's approval status is recomputed from its proposals, and the workflow becomes *completed* when none are left pending.
+
+**Hard limits.** At most 10 reasoning steps (model calls), 25 tool calls and 90 seconds per workflow. When a limit is hit the run stops, the workflow is marked *stopped*, and the answer says which limit was reached; it is never presented as a complete answer. A model or network failure marks the workflow *failed* and returns 502 with the workflow, so the UI can show which steps ran ("Nothing was changed").
+
+**Live progress.** The browser makes up the workflow id, sends it with the question to `POST /api/assistant/chat/`, and polls `GET /api/assistant/workflows/<id>/` every 0.7 s while the request runs. The chat shows the plan with a spinner on the active step, then a timeline of tool calls with their arguments, summaries and durations. This is polling, not streaming; see limitations.
+
+**Conversation memory and follow-ups.** "Compare the first two" or "Prepare an update for the first candidate" need the previous results. The server builds that context itself from the last 3 workflows *of the same user in the same conversation* (the ranked names and ids, comparisons, proposals) and gives it to the model as a system message. The memory is not a source: a citation to it is dropped, so facts still have to be fetched again with a tool. It grants nothing either, because every tool call still checks the logged-in user's permissions. Another user's conversation id returns no memory.
+
+**Typing "approve" does nothing.** Short messages like "Approve", "yes approve it" or "reject Asha" are recognised on the server (`decision_intent`) *before* the model is called. The reply points to the pending cards (highlighting them) and says that nothing has changed. A chat message can never approve, and the model has no approve tool.
+
+| Endpoint | Purpose |
+| --- | --- |
+| `POST /api/assistant/chat/` | `{message, history, workflow_id?, conversation_id?}` → answer, sources, actions, workflow |
+| `GET /api/assistant/workflows/?conversation=<id>` | Your own workflows (others' are never listed) |
+| `GET /api/assistant/workflows/<id>/` | One workflow with its plan, steps, proposals and limits; 404 if it isn't yours |
+| `GET /api/assistant/actions/?status=pending` | Your proposals |
+| `POST /api/assistant/actions/<id>/approve/` and `/reject/` | The only way a proposal is decided |
+
 ### Security rules and where they are enforced
 
 | Rule | How |
@@ -127,6 +165,11 @@ An empty search is itself a source, so "nobody matches" is a checkable answer, n
 | Server-side permissions | `recruit/permissions.py`, checked in `update_candidate` for every path. The UI hides impossible actions, but only for convenience. |
 | Every AI change needs approval | `propose_update` only writes a `PendingAction`. Nothing else the model can call writes data. |
 | Permissions re-checked at execution, no stale approvals | On approve (`assistant/actions.py`): the approver must be the requester; the candidate row is locked and the request is refused with **409** if any affected field changed since the proposal; permissions and stage rules run again; a decided proposal can't be approved twice. |
+| No duplicate execution | Approval claims the proposal with one conditional `UPDATE … WHERE status = 'pending'` inside the transaction; only one request can win, the rest get **409** "already applied". An identical pending proposal can't be created twice. |
+| Only the requester decides | Proposals and workflows are filtered to their owner. Another user, admin included, gets 404 on the workflow and 403 on approve or reject. |
+| Approval never implied by chat | The model has no approve tool. Typed "approve"/"reject" messages are answered by the server without calling the model and change nothing. Conversation memory is built from the user's own saved steps and grants no permissions. |
+| Read-only viewers | `run_tool` refuses `propose_update` for viewers before the tool runs, and `update_candidate` would refuse the write anyway. |
+| Bounded runs | 10 model calls, 25 tool calls, 90 seconds per workflow; a crashing tool is logged and returned as an error, never as a 500 or a stack trace. |
 | Tool arguments validated | `assistant/validation.py` checks every call against the tool's JSON schema (types, ranges, enums, unknown keys) before it runs, and returns the error to the model. |
 | Model-supplied ids never trusted | Every id is looked up in the database; permissions come from the logged-in user, never from arguments. |
 | Prompt injection from documents and records | `assistant/safety.py` wraps document passages, notes and resume text as labelled untrusted data and flags instruction-like text to the model and in the UI. Detection is a tripwire; the real defence is structural: an injected instruction can at most produce a proposal that only the requesting user can approve. |
@@ -162,11 +205,45 @@ python manage.py run_evals --suite live      # real model against the demo data
 python manage.py run_evals --case G-INJ-1 --verbose-checks
 ```
 
-- **Guardrail suite (19 cases):** a scripted, deliberately misbehaving model invents sources, answers from memory, obeys injected instructions, sends malformed arguments, uses ids from earlier turns and tries unauthorized or stale approvals. The cases test what the *server* enforces whatever the model does, across seven areas: retrieval, unsupported questions, fabricated sources, unauthorized updates, prompt injection, stale approvals and incorrect tool arguments.
+- **Guardrail suite (21 cases):** a scripted, deliberately misbehaving model invents sources, answers from memory, obeys injected instructions, sends malformed arguments, uses ids from earlier turns and tries unauthorized or stale approvals. The cases test what the *server* enforces whatever the model does, across seven areas: retrieval, unsupported questions, fabricated sources, unauthorized updates, prompt injection, stale approvals (including double execution) and incorrect tool arguments, plus a case where typing "approve" in the chat must change nothing.
 - **Live suite (11 cases):** the real model answers real questions. Expected answers are computed from the database at run time (for example, who actually has a notice period of 30 days or less), so retrieval precision and recall are measured, not assumed. Without a key these cases are *skipped* and shown as skipped.
 - Every case runs inside a database transaction that is rolled back, so running the lab never changes your data. Results show each check, the answer, the tool calls and the sources. There is no overall "accuracy %": the page shows cases passed and checks passed, and retrieval metrics only where there is a known right answer.
 
 ![The Evaluation Lab after a guardrail run](docs/eval-lab.png)
+
+## Demonstration workflow
+
+Sign in as **riya** (recruiter for Python Developer) after `python manage.py seed_demo --reset`, open **AI Assistant** and send:
+
+> Find the five best candidates for the Python Developer position, compare them, and prepare shortlist updates.
+
+**1. Plan, shown live.** The model declares four steps with `plan_workflow`. While the request runs, the chat polls the workflow and ticks off each step; *Show what I did, step by step* lists each tool call with its arguments, result and duration.
+
+![The workflow while it runs: plan with the active step, and the tool timeline](docs/workflow-live.png)
+
+**2. Retrieve.** `search_jobs {"text": "Python Developer"}` finds the job and its id. The model is never given ids it didn't fetch.
+
+**3. Rank.** `rank_candidates_for_job {"job_id": …, "limit": 5}` runs the app's matching engine (`intelligence/matching.py`). The scores and matched or missing skills come from the engine, not the model. Each candidate is cited to its own `match:` source, and the results appear as cards.
+
+**4. Compare.** `compare_candidates` builds the requirement-by-requirement matrix for the five, shown as a side-by-side table.
+
+**5. Explain and propose.** The answer lists the five with their score and what was or wasn't found, each with a numbered citation. `propose_update` is called for the top candidates who are still at *Applied* (Siddharth Menon and Harsh Agarwal in the seed data). Each call writes a `PendingAction`; the workflow becomes **Waiting for your approval**. Nothing in the database has changed yet: both are still *Applied* on the pipeline board.
+
+![The finished workflow: plan, timeline, cited ranking, candidate cards](docs/assistant-shortlist.png)
+
+**6. Approval cards.** Each card shows the candidate, current → proposed stage, the reason, who requested it and when, what happens on approval, and (under *Inspect this change*) the exact field change and the checks the server will run again. Typing "Approve" in the chat only highlights these cards.
+
+![Two approval cards, one expanded to show the change and the checks re-run on approval](docs/approval-card.png)
+
+**7. Approve, re-validate, execute.** Clicking **Approve and apply** (or **Approve all 2**, which sends one request per card) calls `POST /api/assistant/actions/<id>/approve/`. The server:
+   - checks you are the requester (403 otherwise);
+   - claims the proposal with a conditional update (`pending → applied`), so a double click or a second tab can't run it twice (409);
+   - locks the candidate row and compares the affected fields with the values at proposal time (409 if anyone changed them);
+   - applies the change through `recruit/services.update_candidate`, which checks your role, job ownership and stage rules again (403 or 400; the proposal is then marked *failed* and nothing changes).
+
+**8. Audit.** The card turns green, the workflow becomes **Completed** ("all changes approved and applied"), and **Activity & Audit Log** shows each stage change (Applied → Screening) with riya as the actor and *Assistant (approved)* as the source.
+
+**Follow-ups in the same conversation:** *"Compare the first two"* compares Siddharth and Harsh (taken from the saved ranking, then fetched again); *"Prepare an update for the first candidate"* makes one new card. Try the same request as **meera** (viewer): the ranking and comparison work, but every proposal is refused with "your role is read-only", and no card appears.
 
 ## Decisions and trade-offs
 
@@ -178,7 +255,9 @@ python manage.py run_evals --case G-INJ-1 --verbose-checks
 
   ![The CSV import preview, listing every fix per row before anything is saved](docs/import-preview.png)
 - **Approve all** on the batch bar sends one approval per proposal, so each is still checked on its own.
-- **Chat history** is kept in the browser tab (sessionStorage), and the last 10 messages go with each question. Proposals are stored on the server, so pending ones come back after a reload.
+- **Chat history** is kept in the browser tab (sessionStorage), and the last 10 messages go with each question. Proposals and workflows are stored on the server, so pending ones come back after a reload.
+- **Polling instead of streaming** for live progress: each step is committed as it runs, and a plain `GET` every 0.7 s shows it. No websockets or async server needed, and the same endpoint serves the history.
+- **The plan is the model's, the checks are the server's.** The server doesn't execute a plan by itself; it lets the model choose tools, tracks them against the declared plan, and enforces limits and permissions on every call. A fixed server-side pipeline would be more predictable for the one shortlist request, but couldn't handle the open-ended questions.
 
 ## Tests
 
@@ -187,21 +266,36 @@ cd backend
 python manage.py test
 ```
 
-91 tests, all deterministic and free (a scripted model stands in for the LLM):
+115 tests, all deterministic and free (a scripted model stands in for the LLM; its answers are fixtures, not a measure of real model quality):
 
 - **recruit** (20): every CSV cleaner and the full sample file; permissions and stage rules through the API.
-- **assistant** (40): citation filtering, "I don't know", proposals change nothing until approved, requester-only approval, 409 on stale data, permission re-checks, argument validation, injection flagging, the shortlist workflow, and the Evaluation Lab itself. These include sabotage tests: with the citation filter, argument validation or stale check switched off, the lab reports failures.
+- **assistant** (64): citation filtering, "I don't know", proposals change nothing until approved, requester-only approval, 409 on stale data, permission re-checks, argument validation, injection flagging, and the Evaluation Lab itself. These include sabotage tests: with the citation filter, argument validation or stale check switched off, the lab reports failures. `tests/test_agentic.py` (24) covers the workflow engine:
+  - the full shortlist workflow through the API: plan, steps, ranking order, proposals, approval, audit log and final workflow state;
+  - tool selection and new tools (`search_jobs`, `get_job`, `recruitment_summary`, plan validation);
+  - viewer refused; a recruiter blocked on another recruiter's job; workflows and proposals invisible to other users, admin included; a permission removed between proposal and approval is caught at execution;
+  - stale approval (409, workflow marked failed), exactly-once execution, duplicate proposals refused;
+  - invalid arguments then recovery, a crashing tool, model failure (502 with the failed workflow), each of the three limits;
+  - follow-ups ("compare the first two" → "prepare an update" → typed "Approve" changes nothing → click applies), memory private to its owner and not citable, the typed-decision parser, and a prompt injection in a job description.
 - **intelligence** (31): skill matching, JD analysis grounding, scoring (missing information vs negative evidence, identity fields don't change the score, education fields), ranking, comparison, PDF/DOCX extraction, duplicates and resume parsing.
 
 Frontend: `npm run lint` and `npm run build` are clean.
 
 > Screenshots were taken with a local scripted model standing in for the LLM, so they could be made without a key. With Groq the wording differs, but the citations, sources and approval flow run through the same code. The live suite has not been run against a real model on this machine because no key was available; run `python manage.py run_evals --suite live` with a key to see it.
 
+## Known limitations
+
+- **Not yet run against a real model.** Everything in the workflow engine was built and tested with a scripted model, because no key was available on this machine. A real model may plan differently, skip `plan_workflow`, or need more steps; the limits and checks hold either way, but answer quality is unmeasured until the live suite is run with a key.
+- **Progress is polled, not streamed.** Steps appear within 0.7 s of finishing; the model's text arrives all at once at the end.
+- **The plan is tracked, not enforced.** If the model calls tools in a different order from its plan, the timeline shows what really ran, and unmatched plan steps are marked skipped.
+- **Memory is short.** Follow-ups see the last 3 workflows of the conversation, as names, ids and proposals, not the full earlier answers.
+- **The request blocks while it runs** (up to 90 s), one worker per question. Fine for a demo; a queue (Celery or similar) would be needed for many users.
+- **SQLite.** The conditional-update claim and row lock are correct on Postgres too, but SQLite serialises writes, so concurrency has only been tested in-process.
+
 ## What I'd do next
 
 - Run the live evaluation suite across several models and track the results over time.
 - Embedding search alongside BM25 for paraphrased questions, and OCR for scanned PDFs.
-- Streaming responses, showing the agent's tool steps live while it works.
+- Stream the answer text over server-sent events, and run workflows in a background worker.
 - Postgres and a Docker setup for deployment.
 
 ## Use of AI tools

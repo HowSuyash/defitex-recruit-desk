@@ -139,7 +139,7 @@ function CandidateCards({ ranking, onOpenCandidate }) {
           <div key={c.candidate_id} className="result-card">
             <div className="rc-top">
               <span className="rc-rank">{i + 1}</span>
-              <button className="link rc-name" onClick={() => onOpenCandidate(c.candidate_id)}>
+              <button className="link rc-name" title={c.name} onClick={() => onOpenCandidate(c.candidate_id)}>
                 {c.name}
               </button>
               <StageBadge stage={c.stage} />
