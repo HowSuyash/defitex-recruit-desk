@@ -5,14 +5,23 @@ import CandidateDrawer from './CandidateDrawer'
 
 const SUGGESTIONS = [
   'Who can join soon?',
-  'What is our notice period buyout policy?',
-  'Which backend candidates are in interview?',
-  'Move Pooja Sharma to the offer stage',
+  'Find the 5 best candidates for the Python Developer job and prepare shortlist updates',
+  'Which jobs need more candidates?',
+  'Who has been stuck in one stage for over 3 weeks?',
   'What is the salary band for a Data Analyst?',
 ]
 
-const CITE_RE = /(\*\*[^*]+\*\*|\[(?:candidate|job|doc|search):[\d:]+\])/g
-const KIND_LABEL = { candidate: 'Candidate', job: 'Job', document: 'Document', search: 'Search' }
+const CITE_RE = /(\*\*[^*]+\*\*|\[(?:candidate|job|doc|search|match|ranking|pipeline|stuck|compare):[\d:]+\])/g
+const KIND_LABEL = {
+  candidate: 'Candidate',
+  job: 'Job',
+  document: 'Document',
+  search: 'Search',
+  match: 'Match',
+  ranking: 'Ranking',
+  compare: 'Comparison',
+  pipeline: 'Pipeline',
+}
 const STORAGE_KEY = 'recruit-desk-chat'
 
 // ------------------------------------------------------------------ rendering
@@ -108,6 +117,38 @@ function ActionCard({ action, onDecide }) {
   )
 }
 
+// Several proposals from one request (e.g. a shortlist). "Approve all" is a shortcut
+// for clicking each card: every proposal is still approved, and re-checked, on its own.
+function ActionList({ actions, onDecide }) {
+  const [busy, setBusy] = useState(false)
+  const pending = actions.filter((a) => a.status === 'pending')
+  const decideAll = async (verb) => {
+    setBusy(true)
+    for (const a of pending) await onDecide(a, verb)
+    setBusy(false)
+  }
+  return (
+    <>
+      {pending.length > 1 && (
+        <div className="batch-bar">
+          <span>{pending.length} proposed changes</span>
+          <div className="row gap-sm">
+            <button className="primary" disabled={busy} onClick={() => decideAll('approve')}>
+              Approve all {pending.length}
+            </button>
+            <button disabled={busy} onClick={() => decideAll('reject')}>
+              Reject all
+            </button>
+          </div>
+        </div>
+      )}
+      {actions.map((a) => (
+        <ActionCard key={a.id} action={a} onDecide={onDecide} />
+      ))}
+    </>
+  )
+}
+
 const SOURCES_SHOWN = 4
 
 function Sources({ sources, highlighted, onOpenCandidate }) {
@@ -124,7 +165,7 @@ function Sources({ sources, highlighted, onOpenCandidate }) {
           <span className="num">{i + 1}</span>
           <div>
             <span className={`kind kind-${s.kind}`}>{KIND_LABEL[s.kind] ?? s.kind}</span>{' '}
-            {s.kind === 'candidate' ? (
+            {s.candidate_id && (s.kind === 'candidate' || s.kind === 'match') ? (
               <button className="link" onClick={() => onOpenCandidate(s.candidate_id)}>
                 {s.label}
               </button>
@@ -162,9 +203,7 @@ function Message({ msg, onDecide, onOpenCandidate }) {
       <div className="answer">
         <AnswerText text={msg.content} numbers={numbers} onCite={cite} />
       </div>
-      {msg.actions.map((a) => (
-        <ActionCard key={a.id} action={a} onDecide={onDecide} />
-      ))}
+      <ActionList actions={msg.actions} onDecide={onDecide} />
       <Sources sources={msg.sources} highlighted={highlighted} onOpenCandidate={onOpenCandidate} />
       {!msg.grounded && msg.actions.length === 0 && <p className="small muted">No sources: nothing to verify.</p>}
       {msg.trace?.length > 0 && (
@@ -277,9 +316,7 @@ export default function Assistant({ user, onClose, onDataChanged }) {
         {earlierPending.length > 0 && (
           <div className="earlier">
             <p className="small muted">Still waiting for your decision:</p>
-            {earlierPending.map((a) => (
-              <ActionCard key={a.id} action={a} onDecide={decide} />
-            ))}
+            <ActionList actions={earlierPending} onDecide={decide} />
           </div>
         )}
 

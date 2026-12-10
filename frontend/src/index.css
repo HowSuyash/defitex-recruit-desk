@@ -863,3 +863,18 @@ td.skills {
     grid-template-columns: 1fr;
   }
 }
+
+.batch-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 13px;
+  font-weight: 600;
+}
+.kind-match, .kind-ranking, .kind-compare { background: #eef2ff; color: #3730a3; }
+.kind-pipeline { background: #ecfdf5; color: #065f46; }
