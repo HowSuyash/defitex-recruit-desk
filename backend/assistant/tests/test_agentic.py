@@ -239,6 +239,20 @@ class ApprovalGuaranteeTests(Fixture):
 
 
 class RobustnessTests(Fixture):
+    def test_provider_data_on_a_tool_call_is_sent_back_unchanged(self):
+        # Gemini attaches a thought signature to each tool call and rejects the next turn (400) without it.
+        signed = {"extra_content": {"google": {"thought_signature": "opaque-sig"}}}
+        first = LLMReply(tool_calls=[ToolCall("c1", "get_job", json.dumps({"job_id": self.job.id}), signed)])
+
+        def check(messages):
+            sent = [m for m in messages if m["role"] == "assistant"][-1]["tool_calls"][0]
+            self.assertEqual(sent["extra_content"], signed["extra_content"])
+            self.assertEqual((sent["id"], sent["function"]["name"]), ("c1", "get_job"))
+            return answer(f"It needs Python [{last_tool_result(messages)['source_id']}].")
+
+        res = self.chat("What does the Python job need?", FakeLLM(first, check))
+        self.assertEqual(res.data["workflow"]["status"], "completed")
+
     def test_invalid_arguments_are_recorded_and_the_model_can_recover(self):
         def retry(messages):
             self.assertIn("must be an integer", last_tool_result(messages)["error"])

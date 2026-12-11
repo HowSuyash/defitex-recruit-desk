@@ -22,6 +22,10 @@ class ToolCall:
     id: str
     name: str
     arguments: str  # JSON string, exactly as the model produced it
+    # Anything else the provider attached to the call, sent back unchanged with the tool result. Gemini, for
+    # one, adds extra_content.google.thought_signature and refuses the next turn (400) without it. Opaque to
+    # the app: it is never read, only echoed.
+    extra: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -53,7 +57,7 @@ class OpenAICompatibleLLM:
         message = response.choices[0].message
         return LLMReply(
             content=message.content or "",
-            tool_calls=[ToolCall(tc.id, tc.function.name, tc.function.arguments or "{}")
+            tool_calls=[ToolCall(tc.id, tc.function.name, tc.function.arguments or "{}", dict(tc.model_extra or {}))
                         for tc in (message.tool_calls or [])],
         )
 

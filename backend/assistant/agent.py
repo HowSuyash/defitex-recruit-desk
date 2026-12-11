@@ -359,7 +359,8 @@ def run_agent(user, message: str, history=None, llm=None, workflow_id=None, conv
                 "role": "assistant",
                 "content": reply.content or "",
                 "tool_calls": [
-                    {"id": tc.id, "type": "function", "function": {"name": tc.name, "arguments": tc.arguments}}
+                    {**tc.extra, "id": tc.id, "type": "function",
+                     "function": {"name": tc.name, "arguments": tc.arguments}}
                     for tc in reply.tool_calls
                 ],
             })
