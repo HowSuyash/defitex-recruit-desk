@@ -104,7 +104,7 @@ export default function App() {
     <div className={`shell ${assistantOpen && !onAssistantPage ? 'with-assistant' : ''} ${menuOpen ? 'menu-open' : ''}`}>
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark">R</span>
+          <img className="brand-logo" src="/logo.svg" alt="" />
           <span>Recruit Desk</span>
           <button className="menu-toggle" onClick={() => setMenuOpen((o) => !o)} aria-label="Menu">
             <Icon name={menuOpen ? 'x' : 'menu'} />

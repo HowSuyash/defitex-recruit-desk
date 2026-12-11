@@ -26,7 +26,7 @@ export default function Login({ onLogin }) {
     <div className="login-page">
       <div className="login-card">
         <div className="brand big">
-          <span className="brand-mark">R</span>
+          <img className="brand-logo" src="/logo.svg" alt="" />
           <span>Recruit Desk</span>
         </div>
         <p className="muted">Track candidates without the messy spreadsheet, with an assistant that cites its sources.</p>

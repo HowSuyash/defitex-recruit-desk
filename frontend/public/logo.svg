@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Recruit Desk">
+  <defs>
+    <linearGradient id="rd-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4f6ef7"/>
+      <stop offset="1" stop-color="#3355e0"/>
+    </linearGradient>
+  </defs>
+  <rect width="32" height="32" rx="8" fill="url(#rd-bg)"/>
+  <!-- candidate -->
+  <circle cx="13" cy="11" r="4.3" fill="#fff"/>
+  <path d="M4.8 25.5c0-4.8 3.7-8.2 8.2-8.2s8.2 3.4 8.2 8.2z" fill="#fff"/>
+  <!-- shortlisted -->
+  <circle cx="22.6" cy="21.6" r="5.6" fill="#16a34a" stroke="#3a5ce6" stroke-width="1.8"/>
+  <path d="M20 21.7l1.8 1.8 3.4-3.6" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
