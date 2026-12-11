@@ -42,7 +42,9 @@ class OpenAICompatibleLLM:
             )
         from openai import OpenAI
 
-        self.client = OpenAI(api_key=settings.LLM_API_KEY, base_url=settings.LLM_BASE_URL, timeout=60)
+        # Free tiers often answer 429/503 ("high demand") for a few seconds. The SDK retries those with
+        # exponential backoff; 4 retries ride out a short spike (about 15 s at most) instead of failing the run.
+        self.client = OpenAI(api_key=settings.LLM_API_KEY, base_url=settings.LLM_BASE_URL, timeout=60, max_retries=4)
         self.model = settings.LLM_MODEL
 
     def chat(self, messages: list[dict], tools: list[dict]) -> LLMReply:
