@@ -424,6 +424,13 @@ class NewToolTests(Fixture):
         theirs = self.run_tool(self.ctx, "get_job", {"job_id": self.w["frontend"].id})
         self.assertFalse(theirs["you_can_edit_its_candidates"])
 
+    def test_citation_ids_are_removed_from_a_proposal_reason(self):
+        # Seen with a real model: the reason is shown on the approval card, where "[match:1:2]" means nothing.
+        self.run_tool(self.ctx, "propose_update", {
+            "candidate_id": self.strong.id, "stage": "screening",
+            "reason": f"Top match for the role [match:{self.job.id}:{self.strong.id}] [candidate:{self.strong.id}]"})
+        self.assertEqual(self.ctx.actions[0].reason, "Top match for the role")
+
     def test_recruitment_summary_counts_real_changes(self):
         update_candidate(self.riya, self.strong, {"stage": "screening"})
         update_candidate(self.riya, self.good, {"stage": "screening"})

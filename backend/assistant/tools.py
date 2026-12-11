@@ -11,6 +11,7 @@ stay tied to real data.
 
 import json
 import logging
+import re
 from dataclasses import dataclass, field
 
 from django.db.models import Count, Q
@@ -428,6 +429,9 @@ def find_stuck_candidates(ctx: ToolContext, days=14, stage=None):
 # ------------------------------------------------------------------ the one write tool
 
 EDITABLE = ("stage", "notice_period_days")
+# Models sometimes put citation ids in the reason ("... [match:107:373]"). The reason is shown to a person
+# on the approval card, where a raw id means nothing, so they are removed.
+INLINE_CITATION_RE = re.compile(r"\s*\[(?:candidate|job|doc|search|match|ranking|pipeline|stuck|compare|summary):\d+(?::\d+)?\]")
 
 
 def propose_update(ctx: ToolContext, candidate_id, reason="", stage=None, notice_period_days=None, note=None):
@@ -465,7 +469,7 @@ def propose_update(ctx: ToolContext, candidate_id, reason="", stage=None, notice
 
     previous = {f: getattr(c, f) for f in EDITABLE if f in changes}
     action = PendingAction.objects.create(
-        candidate=c, requested_by=ctx.user, changes=changes, previous=previous, reason=(reason or "")[:500],
+        candidate=c, requested_by=ctx.user, changes=changes, previous=previous, reason=INLINE_CITATION_RE.sub("", reason or "").strip()[:500],
         workflow=ctx.workflow,
     )
     ctx.actions.append(action)
