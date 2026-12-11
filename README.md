@@ -59,7 +59,14 @@ Most of the app works without a key; nothing is faked when the key is missing.
 | Resume extraction (rules), duplicates, suggested jobs | The **live** suite in the Evaluation Lab (reported as *skipped*, never as passed) |
 | The **guardrail** suite in the Evaluation Lab, all tests | |
 
-A free Groq key works: create one at https://console.groq.com/keys and set `LLM_API_KEY=...` in `backend/.env`. For another OpenAI-compatible provider, also set `LLM_BASE_URL` and `LLM_MODEL`. The key stays on the server; the frontend only sees whether one is configured.
+A free Groq key works: create one at https://console.groq.com/keys and set `LLM_API_KEY=...` in `backend/.env`. For another OpenAI-compatible provider, also set `LLM_BASE_URL` and `LLM_MODEL`. For example, OpenRouter's free models (key at https://openrouter.ai/keys):
+
+```
+LLM_BASE_URL=https://openrouter.ai/api/v1
+LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
+```
+
+Free tiers have a daily request cap (OpenRouter: about 50 a day without credits). One shortlist request uses about 7 model calls and the live suite about 45, and when the cap is hit the assistant shows the provider's error and changes nothing. The key stays on the server; the frontend only sees whether one is configured.
 
 ### Demo accounts
 
@@ -280,11 +287,19 @@ python manage.py test
 
 Frontend: `npm run lint` and `npm run build` are clean.
 
-> Screenshots were taken with a local scripted model standing in for the LLM, so they could be made without a key. With Groq the wording differs, but the citations, sources and approval flow run through the same code. The live suite has not been run against a real model on this machine because no key was available; run `python manage.py run_evals --suite live` with a key to see it.
+> Screenshots were taken with a local scripted model standing in for the LLM, so they could be made without a key. With a real model the wording differs, but the citations, sources and approval flow run through the same code.
+
+### Results with a real model
+
+Run on 11 December 2026 with `nvidia/nemotron-3-ultra-550b-a55b:free` through OpenRouter, against the seeded demo data:
+
+- **The demonstration request**, through the API as riya: the model planned 4 steps itself, then called `search_jobs` → `rank_candidates_for_job` (limit 5) → `compare_candidates` → `propose_update` ×2. It explained all five with the app's scores and evidence, and every citation was real (0 dropped). It proposed only the two candidates still at Applied, saying why the other three were left alone. That took 7 model calls, 6 tool calls and 51 s. One fix came out of it: the model put citation ids inside the proposal reason, so the server now strips them (the card shows plain text).
+- **Live suite, first full run: 10 of 11 cases, 41 of 42 checks.** The one failure was real: for "Who can join soon?" the model assumed 30 days instead of looking up the policy. Its list was right (13 of 13, nobody wrong), but the definition was a guess, which the "cites the hiring policy" check caught. I added a general rule to the system prompt: look up vague terms the company may define, and say what was assumed if nothing defines them. After that the case passed on its own (5/5 checks) and again in the next run.
+- **Not yet re-measured end to end:** the next full run hit OpenRouter's free daily limit after 2 cases (both passed; the other 9 are recorded as *errored*, not as passed or failed). So the current prompt has been verified on the retrieval cases only. One model, one day: these are observations, not a benchmark.
 
 ## Known limitations
 
-- **Not yet run against a real model.** Everything in the workflow engine was built and tested with a scripted model, because no key was available on this machine. A real model may plan differently, skip `plan_workflow`, or need more steps; the limits and checks hold either way, but answer quality is unmeasured until the live suite is run with a key.
+- **Little real-model data.** The workflow engine was built and tested with a scripted model; with a real one it has been run on one free model, on one day (see [Results with a real model](#results-with-a-real-model)). Other models may plan differently, skip `plan_workflow`, or need more steps; the limits and checks hold either way. Free models are also slow (about a minute for the shortlist request) and capped per day.
 - **Progress is polled, not streamed.** Steps appear within 0.7 s of finishing; the model's text arrives all at once at the end.
 - **The plan is tracked, not enforced.** If the model calls tools in a different order from its plan, the timeline shows what really ran, and unmatched plan steps are marked skipped.
 - **Memory is short.** Follow-ups see the last 3 workflows of the conversation, as names, ids and proposals, not the full earlier answers.

@@ -29,7 +29,8 @@ class Command(BaseCommand):
         s = run.summary
         self.stdout.write(
             f"\nRun #{run.id} ({run.model_name or 'no model'}): {s['passed']}/{s['ran']} cases passed, "
-            f"{s['checks_passed']}/{s['checks_total']} checks passed, {s['skipped']} skipped."
+            f"{s['checks_passed']}/{s['checks_total']} checks passed, {s['skipped']} skipped"
+            + (f", {s['errors']} errored (not run to the end, so not scored)." if s["errors"] else ".")
         )
         if s["failed"] or s["errors"]:
             raise SystemExit(1)
