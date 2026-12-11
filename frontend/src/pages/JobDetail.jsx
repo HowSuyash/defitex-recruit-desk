@@ -1,14 +1,21 @@
 import { useState } from 'react'
 import { api } from '../api'
 import CompareView from '../components/CompareView'
+import { useFeedback } from '../components/feedbackContext'
 import Icon from '../components/Icon'
 import MatchView from '../components/MatchView'
 import RankingTable from '../components/RankingTable'
-import { Chip, Drawer, ErrorBanner, Loading, PageHeader, Panel, Tabs } from '../components/ui'
+import { Avatar, Banner, Chip, Drawer, ErrorBanner, Loading, Panel, Segmented, Skeleton, Tabs } from '../components/ui'
 import { link } from '../router'
 import useApi from '../useApi'
 
 const REQ_FIELDS = ['description', 'required_skills', 'preferred_skills', 'min_experience_years', 'qualifications']
+
+const skillsOf = (text) =>
+  (text || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
 
 export default function JobDetail({ id, user, dataVersion, onChanged, route }) {
   const jobId = Number(id)
@@ -16,13 +23,18 @@ export default function JobDetail({ id, user, dataVersion, onChanged, route }) {
   const [tab, setTab] = useState(route.query.get('tab') ?? 'ranking')
   const [pool, setPool] = useState('applicants')
   const [selected, setSelected] = useState([])
+  const [comparing, setComparing] = useState(false)
   const [explain, setExplain] = useState(null)
-  const back = { href: '#/jobs', label: 'Jobs' }
+  const back = (
+    <a className="back-link" href="#/jobs">
+      <Icon name="back" size={14} /> Jobs
+    </a>
+  )
 
   if (error) {
     return (
       <>
-        <PageHeader title="Job" back={back} />
+        {back}
         <ErrorBanner error={error} onRetry={reload} />
       </>
     )
@@ -30,91 +42,131 @@ export default function JobDetail({ id, user, dataVersion, onChanged, route }) {
   if (loading && !job) {
     return (
       <>
-        <PageHeader title="Loading job…" back={back} />
-        <Panel>
+        {back}
+        <div className="panel job-hero">
+          <Skeleton width="35%" height={22} />
+          <Skeleton width="55%" className="mt" />
+        </div>
+        <div className="panel">
           <Loading rows={5} />
-        </Panel>
+        </div>
       </>
     )
   }
 
   const canEdit = user.role === 'admin' || (user.role === 'recruiter' && job.recruiter === user.id)
   const toggle = (cid) => setSelected((s) => (s.includes(cid) ? s.filter((x) => x !== cid) : [...s, cid]))
-  const hasRequirements = Boolean(job.required_skills || job.preferred_skills)
+  const required = skillsOf(job.required_skills)
+  const preferred = skillsOf(job.preferred_skills)
+  const hasRequirements = Boolean(required.length || preferred.length)
 
   return (
     <>
-      <PageHeader
-        back={back}
-        title={job.title}
-        subtitle={
-          <>
-            {[job.department, job.location].filter(Boolean).join(' · ')}
-            {(job.department || job.location) && ' · '}
-            Owner: {job.recruiter_name ?? 'unassigned'} · <span className={`tag ${job.status}`}>{job.status}</span>
-          </>
-        }
-        actions={
-          <a className="button" href={link('candidates', { job: job.id })}>
-            {job.candidate_count} candidate(s)
-          </a>
-        }
-      />
+      {back}
+      <section className="panel job-hero">
+        <div className="jh-top">
+          <span className="jh-icon">
+            <Icon name="jobs" size={20} />
+          </span>
+          <div className="grow">
+            <div className="row gap-sm wrap">
+              <h1>{job.title}</h1>
+              <span className={`status ${job.status}`}>{job.status === 'open' ? 'Hiring' : 'Closed'}</span>
+            </div>
+            <div className="jh-meta">
+              {job.department && (
+                <span>
+                  <Icon name="department" size={14} /> {job.department}
+                </span>
+              )}
+              {job.location && (
+                <span>
+                  <Icon name="location" size={14} /> {job.location}
+                </span>
+              )}
+              <span>
+                {job.recruiter_name ? (
+                  <>
+                    <Avatar name={job.recruiter_name} size="xs" /> Owned by <span className="cap strong">{job.recruiter_name}</span>
+                  </>
+                ) : (
+                  'No owner yet'
+                )}
+              </span>
+            </div>
+          </div>
+          <div className="row gap-sm wrap">
+            <a className="button-link" href={link('candidates', { job: job.id })}>
+              <Icon name="candidates" size={15} /> {job.candidate_count} applicant{job.candidate_count === 1 ? '' : 's'}
+            </a>
+            <a className="button-link" href={link('intelligence', { job: job.id })}>
+              <Icon name="intelligence" size={15} /> Intelligence
+            </a>
+          </div>
+        </div>
 
-      <div className="req-summary">
-        <div>
-          <span className="eyebrow">Required</span>
-          <div className="chips">
-            {job.required_skills ? job.required_skills.split(',').map((s) => <Chip key={s}>{s.trim()}</Chip>) : <span className="muted small">Not set</span>}
+        <div className="req-band">
+          <div>
+            <span className="eyebrow">Required skills</span>
+            <div className="chips">
+              {required.length ? required.map((s) => <span key={s} className="skill">{s}</span>) : <span className="muted small">Not set</span>}
+            </div>
+          </div>
+          <div>
+            <span className="eyebrow">Preferred</span>
+            <div className="chips">
+              {preferred.length ? (
+                preferred.map((s) => (
+                  <span key={s} className="skill pref">
+                    {s}
+                  </span>
+                ))
+              ) : (
+                <span className="muted small">Not set</span>
+              )}
+            </div>
+          </div>
+          <div>
+            <span className="eyebrow">Experience</span>
+            <div className="req-value">{job.min_experience_years ? `${Number(job.min_experience_years)}+ years` : <span className="muted small">Not set</span>}</div>
+          </div>
+          <div>
+            <span className="eyebrow">Qualifications</span>
+            <div className="small req-value">{job.qualifications || <span className="muted">Not set</span>}</div>
           </div>
         </div>
-        <div>
-          <span className="eyebrow">Preferred</span>
-          <div className="chips">
-            {job.preferred_skills ? job.preferred_skills.split(',').map((s) => <Chip key={s} tone="neutral">{s.trim()}</Chip>) : <span className="muted small">Not set</span>}
-          </div>
-        </div>
-        <div>
-          <span className="eyebrow">Experience</span>
-          <div>{job.min_experience_years ? `${Number(job.min_experience_years)}+ years` : <span className="muted small">Not set</span>}</div>
-        </div>
-        <div>
-          <span className="eyebrow">Qualifications</span>
-          <div className="small">{job.qualifications || <span className="muted">Not set</span>}</div>
-        </div>
-      </div>
+      </section>
 
       <Tabs
         value={tab}
         onChange={setTab}
         tabs={[
-          { value: 'ranking', label: 'Ranked candidates' },
-          { value: 'requirements', label: canEdit ? 'Edit requirements' : 'Description' },
+          { value: 'ranking', label: 'Ranked candidates', icon: 'target' },
+          { value: 'requirements', label: canEdit ? 'Description & requirements' : 'Description', icon: 'file' },
         ]}
       />
 
       {tab === 'ranking' && (
         <>
           {!hasRequirements && (
-            <p className="note">
-              <Icon name="info" size={14} /> This job has no skill requirements, so nobody can be scored yet.
-              {canEdit && ' Add them under “Edit requirements”; the description analyser can suggest them.'}
-            </p>
+            <Banner tone="warn">
+              This job has no skill requirements, so nobody can be scored yet.
+              {canEdit && ' Add them under “Description & requirements”; the analyser can suggest them from the description.'}
+            </Banner>
           )}
           <Panel
             title="Who fits best"
-            subtitle="Scored only from evidence in each record. Tick up to 5 to compare. Click a row for the full explanation."
+            subtitle="Scored only from evidence in each record. Tick up to 5 to compare; click a row for the full explanation."
             actions={
-              <>
-                <div className="segmented" role="group" aria-label="Candidate pool">
-                  <button className={pool === 'applicants' ? 'active' : ''} onClick={() => setPool('applicants')}>
-                    Applicants
-                  </button>
-                  <button className={pool === 'all' ? 'active' : ''} onClick={() => setPool('all')}>
-                    All candidates
-                  </button>
-                </div>
-              </>
+              <Segmented
+                label="Candidate pool"
+                value={pool}
+                onChange={setPool}
+                options={[
+                  { value: 'applicants', label: 'Applicants' },
+                  { value: 'all', label: 'All candidates' },
+                ]}
+              />
             }
             flush
           >
@@ -127,36 +179,52 @@ export default function JobDetail({ id, user, dataVersion, onChanged, route }) {
               onOpen={(r) => setExplain(r)}
             />
           </Panel>
-          {selected.length >= 2 ? (
-            <Panel
-              title={`Comparing ${selected.length} candidates`}
-              actions={
-                <button className="link small" onClick={() => setSelected([])}>
-                  Clear
-                </button>
-              }
-              flush
-            >
-              <CompareView jobId={jobId} ids={selected} dataVersion={dataVersion} />
-            </Panel>
-          ) : (
-            selected.length === 1 && <p className="muted small">Tick one more to compare side by side.</p>
-          )}
         </>
       )}
 
       {tab === 'requirements' &&
         (canEdit ? (
-          <RequirementsEditor job={job} onSaved={() => { reload(); onChanged() }} />
+          <RequirementsEditor
+            job={job}
+            onSaved={() => {
+              reload()
+              onChanged()
+            }}
+          />
         ) : (
-          <Panel title="Description">
+          <Panel title="Description" icon="file">
             <pre className="description">{job.description || 'No description yet.'}</pre>
           </Panel>
         ))}
 
-      {explain && (
-        <ExplainDrawer jobId={jobId} row={explain} dataVersion={dataVersion} onClose={() => setExplain(null)} />
+      {selected.length > 0 && tab === 'ranking' && (
+        <div className="selection-tray" role="region" aria-label="Selected for comparison">
+          <span className="tray-count">{selected.length}</span>
+          <span className="tray-text">
+            {selected.length === 1 ? 'Select one more to compare' : `${selected.length} candidates selected`}
+            <span className="muted"> · up to 5</span>
+          </span>
+          <button className="ghost sm tray-clear" onClick={() => setSelected([])}>
+            Clear
+          </button>
+          <button className="primary sm" disabled={selected.length < 2} onClick={() => setComparing(true)}>
+            <Icon name="compare" size={14} /> Compare
+          </button>
+        </div>
       )}
+
+      {comparing && selected.length >= 2 && (
+        <Drawer
+          title={`Comparing ${selected.length} candidates`}
+          subtitle={`For ${job.title}. One column per candidate, one row per requirement.`}
+          size="xwide"
+          onClose={() => setComparing(false)}
+        >
+          <CompareView jobId={jobId} ids={selected} dataVersion={dataVersion} />
+        </Drawer>
+      )}
+
+      {explain && <ExplainDrawer jobId={jobId} row={explain} dataVersion={dataVersion} onClose={() => setExplain(null)} />}
     </>
   )
 }
@@ -164,10 +232,17 @@ export default function JobDetail({ id, user, dataVersion, onChanged, route }) {
 function ExplainDrawer({ jobId, row, dataVersion, onClose }) {
   const { data, error, loading } = useApi('/intelligence/match/', { job: jobId, candidate: row.candidate_id }, dataVersion)
   return (
-    <Drawer title={row.name} onClose={onClose} wide>
-      <p className="muted small">
-        <a href={`#/candidates/${row.candidate_id}`}>Open profile</a> · Rank {row.rank}
-      </p>
+    <Drawer
+      title={row.name}
+      subtitle={`Ranked #${row.rank} for this job`}
+      onClose={onClose}
+      wide
+      footer={
+        <a className="button-link" href={`#/candidates/${row.candidate_id}`}>
+          <Icon name="external" size={14} /> Open profile
+        </a>
+      }
+    >
       <ErrorBanner error={error} />
       {loading && !data ? <Loading rows={6} /> : data && <MatchView analysis={data} />}
     </Drawer>
@@ -175,11 +250,11 @@ function ExplainDrawer({ jobId, row, dataVersion, onClose }) {
 }
 
 function RequirementsEditor({ job, onSaved }) {
+  const { toast } = useFeedback()
   const [values, setValues] = useState(() =>
     Object.fromEntries(REQ_FIELDS.map((f) => [f, job[f] === null ? '' : String(job[f] ?? '')])),
   )
   const [busy, setBusy] = useState(false)
-  const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [analysis, setAnalysis] = useState(null)
   const [analysing, setAnalysing] = useState(false)
@@ -191,13 +266,12 @@ function RequirementsEditor({ job, onSaved }) {
     e.preventDefault()
     setBusy(true)
     setError('')
-    setMessage('')
     try {
       await api(`/jobs/${job.id}/`, {
         method: 'PATCH',
         body: { ...values, min_experience_years: values.min_experience_years === '' ? null : values.min_experience_years },
       })
-      setMessage('Saved. Rankings now use these requirements.')
+      toast('Rankings now use these requirements.', { title: 'Requirements saved' })
       onSaved()
     } catch (err) {
       setError(err.message)
@@ -210,9 +284,7 @@ function RequirementsEditor({ job, onSaved }) {
     setAnalysing(true)
     setError('')
     try {
-      setAnalysis(
-        await api('/intelligence/analyze-job/', { method: 'POST', body: { description: values.description, use_llm: useLlm } }),
-      )
+      setAnalysis(await api('/intelligence/analyze-job/', { method: 'POST', body: { description: values.description, use_llm: useLlm } }))
     } catch (err) {
       setError(err.message)
     } finally {
@@ -228,24 +300,26 @@ function RequirementsEditor({ job, onSaved }) {
       min_experience_years: analysis.min_experience_years !== null ? String(analysis.min_experience_years) : v.min_experience_years,
       qualifications: analysis.qualifications.join('; ').slice(0, 300) || v.qualifications,
     }))
-    setMessage('Suggestions copied into the form. Review them, then save.')
+    toast('Suggestions copied into the form. Review them, then save.', { tone: 'info' })
   }
 
   return (
-    <div className="grid-2 align-start">
-      <Panel title="Requirements" subtitle="Used for matching. Nothing changes until you save.">
+    <div className="req-editor">
+      <Panel title="Requirements" icon="edit" subtitle="Used for matching. Nothing changes until you save.">
         <form className="form-grid" onSubmit={save}>
           <label className="wide">
             Description
             <textarea rows={10} value={values.description} onChange={set('description')} />
           </label>
           <label className="wide">
-            Required skills <span className="muted small">comma-separated</span>
-            <input value={values.required_skills} onChange={set('required_skills')} />
+            Required skills
+            <input value={values.required_skills} onChange={set('required_skills')} placeholder="Python, Django, PostgreSQL" />
+            <span className="hint">Comma-separated</span>
           </label>
           <label className="wide">
-            Preferred skills <span className="muted small">comma-separated</span>
+            Preferred skills
             <input value={values.preferred_skills} onChange={set('preferred_skills')} />
+            <span className="hint">Comma-separated</span>
           </label>
           <label>
             Minimum experience (years)
@@ -255,9 +329,9 @@ function RequirementsEditor({ job, onSaved }) {
             Qualifications
             <input value={values.qualifications} onChange={set('qualifications')} />
           </label>
-          {error && <p className="error wide">{error}</p>}
-          {message && <p className="success wide">{message}</p>}
-          <div className="row gap wide">
+          {error && <p className="error wide small">{error}</p>}
+          <div className="form-actions">
+            {dirty && <span className="muted small push-left">Unsaved changes</span>}
             <button className="primary" disabled={busy || !dirty}>
               {busy ? 'Saving…' : 'Save requirements'}
             </button>
@@ -267,34 +341,43 @@ function RequirementsEditor({ job, onSaved }) {
 
       <Panel
         title="Description analyser"
+        icon="intelligence"
         subtitle="Suggests requirements from the description, each with the sentence it came from."
-        actions={
-          <button onClick={analyse} disabled={analysing || !values.description.trim()}>
+        className="analyser"
+      >
+        <div className="row gap wrap analyser-controls">
+          <label className="check">
+            <input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} /> Also ask the language model
+          </label>
+          <button className="subtle push" onClick={analyse} disabled={analysing || !values.description.trim()}>
+            {analysing ? <Icon name="loader" size={14} className="spin" /> : <Icon name="zap" size={14} />}
             {analysing ? 'Analysing…' : 'Analyse description'}
           </button>
-        }
-      >
-        <label className="check-label">
-          <input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} /> Also ask the language
-          model <span className="muted small">(its suggestions are kept only if found in the text)</span>
-        </label>
-        {!analysis && <p className="muted small">Paste or edit the description, then analyse it.</p>}
+        </div>
+        <p className="hint">Model suggestions are kept only if they are found in the text.</p>
+        {!analysis && !analysing && (
+          <div className="analyser-empty">
+            <Icon name="quote" size={18} />
+            <span>Edit the description, then analyse it to get evidence-backed suggestions.</span>
+          </div>
+        )}
+        {analysing && !analysis && <Loading rows={5} />}
         {analysis && (
           <div className="analysis">
-            {analysis.warning && <p className="note">{analysis.warning}</p>}
+            {analysis.warning && <Banner tone="warn">{analysis.warning}</Banner>}
             {useLlm && !analysis.llm_available && (
-              <p className="note">No API key is configured, so these are rule-based suggestions only.</p>
+              <Banner tone="info">No API key is configured, so these are rule-based suggestions only.</Banner>
             )}
             <SuggestionList title="Required" items={analysis.required_skills} />
             <SuggestionList title="Preferred" items={analysis.preferred_skills} />
-            <h3>Experience</h3>
+            <h3 className="sub-heading">Experience</h3>
             <p className="small">
               {analysis.min_experience_years !== null ? `${analysis.min_experience_years}+ years` : 'Not stated'}
               {analysis.experience_evidence && <span className="quote"> “{analysis.experience_evidence}”</span>}
             </p>
             {analysis.qualifications.length > 0 && (
               <>
-                <h3>Qualifications</h3>
+                <h3 className="sub-heading">Qualifications</h3>
                 <ul className="quote-list">
                   {analysis.qualifications.map((q) => (
                     <li key={q}>“{q}”</li>
@@ -304,7 +387,7 @@ function RequirementsEditor({ job, onSaved }) {
             )}
             {analysis.other_requirements.length > 0 && (
               <>
-                <h3>Other requirements</h3>
+                <h3 className="sub-heading">Other requirements</h3>
                 <ul className="quote-list">
                   {analysis.other_requirements.map((q) => (
                     <li key={q}>“{q}”</li>
@@ -313,9 +396,9 @@ function RequirementsEditor({ job, onSaved }) {
               </>
             )}
             {analysis.dropped?.length > 0 && (
-              <details>
-                <summary className="small">{analysis.dropped.length} model suggestion(s) dropped: not found in the text</summary>
-                <ul className="small">
+              <details className="hist-details">
+                <summary>{analysis.dropped.length} model suggestion(s) dropped: not found in the text</summary>
+                <ul>
                   {analysis.dropped.map((d, i) => (
                     <li key={i}>
                       {d.value}: {d.reason}
@@ -325,7 +408,7 @@ function RequirementsEditor({ job, onSaved }) {
               </details>
             )}
             <button className="primary" onClick={apply}>
-              Copy suggestions into the form
+              <Icon name="copy" size={14} /> Copy suggestions into the form
             </button>
           </div>
         )}
@@ -337,16 +420,16 @@ function RequirementsEditor({ job, onSaved }) {
 function SuggestionList({ title, items }) {
   return (
     <>
-      <h3>{title}</h3>
+      <h3 className="sub-heading">{title}</h3>
       {items.length === 0 ? (
         <p className="muted small">None found.</p>
       ) : (
         <ul className="suggestions-ev">
           {items.map((s) => (
             <li key={s.skill}>
-              <Chip tone={s.found_by === 'llm' ? 'implied' : ''}>{s.skill}</Chip>
+              <Chip tone={s.found_by === 'llm' ? 'implied' : 'accent'}>{s.skill}</Chip>
               <span className="quote small">“{s.evidence}”</span>
-              {s.found_by === 'llm' && <span className="muted small"> (model, verified in text)</span>}
+              {s.found_by === 'llm' && <span className="xsmall muted"> model, verified in text</span>}
             </li>
           ))}
         </ul>

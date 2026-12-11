@@ -16,7 +16,7 @@ function toPayload(values) {
   return out
 }
 
-export default function CandidateForm({ initial = {}, jobs, onSubmit, onCancel, submitLabel = 'Save' }) {
+export default function CandidateForm({ initial = {}, jobs, onSubmit, onCancel, submitLabel = 'Save changes' }) {
   const [values, setValues] = useState(() =>
     Object.fromEntries(FIELDS.map((f) => [f, initial[f] ?? ''])),
   )
@@ -39,18 +39,21 @@ export default function CandidateForm({ initial = {}, jobs, onSubmit, onCancel, 
 
   return (
     <form className="form-grid" onSubmit={submit}>
+      <div className="form-section">Contact</div>
       <label className="wide">
         Full name
-        <input value={values.full_name} onChange={set('full_name')} required />
+        <input value={values.full_name} onChange={set('full_name')} required autoFocus />
       </label>
       <label>
         Email
-        <input type="email" value={values.email ?? ''} onChange={set('email')} />
+        <input type="email" value={values.email ?? ''} onChange={set('email')} placeholder="name@example.com" />
       </label>
       <label>
         Phone
         <input value={values.phone} onChange={set('phone')} placeholder="+919876543210" />
       </label>
+
+      <div className="form-section">Application</div>
       <label className="wide">
         Job
         <select value={values.job ?? ''} onChange={set('job')}>
@@ -62,6 +65,16 @@ export default function CandidateForm({ initial = {}, jobs, onSubmit, onCancel, 
           ))}
         </select>
       </label>
+      <label>
+        Source
+        <input value={values.source} onChange={set('source')} placeholder="LinkedIn, Referral…" />
+      </label>
+      <label>
+        Applied on
+        <input type="date" value={values.applied_on ?? ''} onChange={set('applied_on')} />
+      </label>
+
+      <div className="form-section">Background</div>
       <label>
         Experience (years)
         <input type="number" step="0.5" min="0" value={values.experience_years ?? ''} onChange={set('experience_years')} />
@@ -75,36 +88,32 @@ export default function CandidateForm({ initial = {}, jobs, onSubmit, onCancel, 
         <input value={values.location} onChange={set('location')} />
       </label>
       <label>
-        Source
-        <input value={values.source} onChange={set('source')} placeholder="LinkedIn, Referral…" />
+        Education
+        <input value={values.education} onChange={set('education')} placeholder="B.Tech Computer Science" />
       </label>
       <label className="wide">
         Skills
-        <input value={values.skills} onChange={set('skills')} placeholder="Comma-separated" />
+        <input value={values.skills} onChange={set('skills')} placeholder="Python, Django, SQL" />
+        <span className="hint">Comma-separated. Matching reads these and the resume text.</span>
       </label>
-      <label className="wide">
-        Education
-        <input value={values.education} onChange={set('education')} placeholder="e.g. B.Tech Computer Science" />
-      </label>
-      <label>
-        Applied on
-        <input type="date" value={values.applied_on ?? ''} onChange={set('applied_on')} />
-      </label>
+
+      <div className="form-section">Notes and resume</div>
       <label className="wide">
         Notes
-        <textarea rows={4} value={values.notes} onChange={set('notes')} />
+        <textarea rows={3} value={values.notes} onChange={set('notes')} />
       </label>
       <label className="wide">
-        Resume text <span className="muted small">(optional; used for matching)</span>
+        Resume text
         <textarea rows={5} value={values.resume_text} onChange={set('resume_text')} />
+        <span className="hint">Optional. Used as evidence when matching.</span>
       </label>
-      {error && <p className="error wide">{error}</p>}
-      <div className="row gap wide">
-        <button className="primary" disabled={busy}>
-          {busy ? 'Saving…' : submitLabel}
-        </button>
+      {error && <p className="error wide small">{error}</p>}
+      <div className="form-actions">
         <button type="button" onClick={onCancel}>
           Cancel
+        </button>
+        <button className="primary" disabled={busy}>
+          {busy ? 'Saving…' : submitLabel}
         </button>
       </div>
     </form>

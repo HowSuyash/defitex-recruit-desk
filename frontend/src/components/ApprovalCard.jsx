@@ -1,9 +1,16 @@
 import { useState } from 'react'
+import { formatDateTime } from '../format'
 import Icon from './Icon'
 import StageBadge from './StageBadge'
-import { formatDateTime, initials } from '../format'
+import { Avatar } from './ui'
 
 const FIELD_LABEL = { stage: 'Stage', notice_period_days: 'Notice period', append_note: 'Note' }
+const STATUS = {
+  pending: { label: 'Needs your approval', tone: 'warn', icon: 'shield' },
+  applied: { label: 'Applied', tone: 'success', icon: 'check-circle' },
+  rejected: { label: 'Rejected', tone: 'neutral', icon: 'x-circle' },
+  failed: { label: 'Not applied', tone: 'danger', icon: 'alert-circle' },
+}
 
 function valueText(field, value) {
   if (value === null || value === undefined || value === '') return '—'
@@ -11,23 +18,12 @@ function valueText(field, value) {
   return String(value)
 }
 
-function ChangeLine({ field, value, previous }) {
-  if (field === 'stage') {
-    return (
-      <div className="change-line">
-        <StageBadge stage={previous.stage} />
-        <Icon name="arrow" size={14} />
-        <StageBadge stage={value} />
-      </div>
-    )
+function FieldValue({ field, value, side }) {
+  if (field === 'stage') return value ? <StageBadge stage={value} /> : <span className="muted">—</span>
+  if (field === 'append_note') {
+    return side === 'before' ? <span className="muted">No new note</span> : <span className="ac-note">“{value}”</span>
   }
-  if (field === 'append_note') return <div className="change-line small">Add note: “{value}”</div>
-  return (
-    <div className="change-line small">
-      {FIELD_LABEL[field] ?? field}: {valueText(field, previous[field])} <Icon name="arrow" size={13} />{' '}
-      <strong>{valueText(field, value)}</strong>
-    </div>
-  )
+  return <span className={side === 'after' ? 'strong' : ''}>{valueText(field, value)}</span>
 }
 
 function afterApproval(action) {
@@ -44,89 +40,79 @@ function afterApproval(action) {
  * rule allows it, and nothing changed since it was proposed.
  */
 export function ApprovalCard({ action, onDecide, onOpenCandidate, highlight = false }) {
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(null)
   const [inspect, setInspect] = useState(false)
   const pending = action.status === 'pending'
+  const status = STATUS[action.status] ?? STATUS.pending
+  const fields = Object.entries(action.changes)
   const movedMeanwhile = pending && action.previous.stage && action.candidate_stage && action.candidate_stage !== action.previous.stage
 
   const decide = async (verb) => {
-    setBusy(true)
+    setBusy(verb)
     await onDecide(action, verb)
-    setBusy(false)
+    setBusy(null)
   }
 
   return (
-    <div className={`approval-card ${action.status}${highlight ? ' highlight' : ''}`}>
+    <div className={`approval-card ${action.status}${highlight ? ' highlight' : ''}`} id={`proposal-${action.id}`}>
       <div className="ac-head">
-        <span className="avatar sm">{initials(action.candidate_name)}</span>
+        <Avatar name={action.candidate_name} size="sm" />
         <div className="ac-who">
           <button className="link ac-name" onClick={() => onOpenCandidate?.(action.candidate)}>
             {action.candidate_name}
           </button>
-          <span className="small muted">
+          <span className="xsmall muted">
             {action.job_title ?? 'No job'} · proposal #{action.id}
           </span>
         </div>
-        <span className={`proposal-status ${action.status}`}>
-          {pending ? 'Needs your approval' : { applied: 'Applied', rejected: 'Rejected', failed: 'Not applied' }[action.status]}
+        <span className={`chip ${status.tone}`}>
+          <Icon name={status.icon} size={12} /> {status.label}
         </span>
       </div>
 
-      <div className="ac-changes">
-        {Object.entries(action.changes).map(([field, value]) => (
-          <ChangeLine key={field} field={field} value={value} previous={action.previous} />
-        ))}
+      <div className="ac-diff">
+        <div className="ac-side before">
+          <span className="ac-side-label">{pending ? 'Current' : 'Before'}</span>
+          {fields.map(([field]) => (
+            <div key={field} className="ac-field">
+              <span className="ac-field-name">{FIELD_LABEL[field] ?? field}</span>
+              <FieldValue field={field} value={action.previous[field]} side="before" />
+            </div>
+          ))}
+        </div>
+        <span className="ac-arrow" aria-hidden="true">
+          <Icon name="arrow" size={15} />
+        </span>
+        <div className="ac-side after">
+          <span className="ac-side-label">{action.status === 'applied' ? 'Now' : 'Proposed'}</span>
+          {fields.map(([field, value]) => (
+            <div key={field} className="ac-field">
+              <span className="ac-field-name">{FIELD_LABEL[field] ?? field}</span>
+              <FieldValue field={field} value={value} side="after" />
+            </div>
+          ))}
+        </div>
       </div>
 
-      <dl className="ac-facts">
-        <dt>Reason</dt>
-        <dd>{action.reason || <span className="muted">None given</span>}</dd>
-        <dt>Requested by</dt>
-        <dd>
-          {action.requested_by} · {formatDateTime(action.created_at)}
-        </dd>
-        {pending && (
-          <>
-            <dt>On approval</dt>
-            <dd>
-              {afterApproval(action)}, through the same checks as a manual edit, and it is recorded in the audit log.
-            </dd>
-          </>
-        )}
-      </dl>
+      <div className="ac-reason">
+        <span className="ac-side-label">Reason</span>
+        <p>{action.reason || <span className="muted">None given</span>}</p>
+      </div>
 
-      {movedMeanwhile && (
-        <p className="small warn-text">
-          <Icon name="alert" size={13} /> {action.candidate_name} is now at a different stage than when this was proposed,
-          so approving will be refused. Ask the assistant again.
-        </p>
-      )}
+      <div className="ac-meta">
+        <span>
+          Requested by <span className="cap strong">{action.requested_by}</span> · {formatDateTime(action.created_at)}
+        </span>
+        <button type="button" className="link xsmall" onClick={() => setInspect((v) => !v)} aria-expanded={inspect}>
+          {inspect ? 'Hide checks' : 'What gets checked?'}
+        </button>
+      </div>
 
-      <button type="button" className="link small" onClick={() => setInspect((v) => !v)} aria-expanded={inspect}>
-        {inspect ? 'Hide details' : 'Inspect this change'}
-      </button>
       {inspect && (
         <div className="ac-inspect">
-          <table className="mini">
-            <thead>
-              <tr>
-                <th>Field</th>
-                <th>When proposed</th>
-                <th>After approval</th>
-              </tr>
-            </thead>
-            <tbody>
-              {Object.entries(action.changes).map(([field, value]) => (
-                <tr key={field}>
-                  <td>{FIELD_LABEL[field] ?? field}</td>
-                  <td>{field === 'append_note' ? '—' : valueText(field, action.previous[field])}</td>
-                  <td>{valueText(field, value)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className="small muted">Checked again by the server when you approve:</p>
-          <ul className="small check-items">
+          {pending && <p>On approval, {afterApproval(action)}, through the same checks as a manual edit, and it is recorded in the audit log.</p>}
+          <p className="muted">The server checks again when you approve:</p>
+          <ul className="check-items">
             <li>you are the person who asked for it ({action.requested_by})</li>
             <li>your role may still edit this candidate</li>
             <li>the stage rules allow this move</li>
@@ -136,27 +122,41 @@ export function ApprovalCard({ action, onDecide, onOpenCandidate, highlight = fa
         </div>
       )}
 
+      {movedMeanwhile && (
+        <div className="ac-warning">
+          <Icon name="alert" size={14} />
+          <span>
+            {action.candidate_name} is now at a different stage than when this was proposed, so approving will be refused. Ask the
+            assistant again.
+          </span>
+        </div>
+      )}
+
       {pending && (
-        <div className="row gap ac-buttons">
-          <button className="primary" disabled={busy} onClick={() => decide('approve')}>
-            <Icon name="check" size={14} /> Approve and apply
+        <div className="ac-buttons">
+          <button disabled={Boolean(busy)} onClick={() => decide('reject')}>
+            {busy === 'reject' ? <Icon name="loader" size={14} className="spin" /> : <Icon name="x" size={14} />} Reject
           </button>
-          <button disabled={busy} onClick={() => decide('reject')}>
-            Reject
+          <button className="primary" disabled={Boolean(busy)} onClick={() => decide('approve')}>
+            {busy === 'approve' ? <Icon name="loader" size={14} className="spin" /> : <Icon name="check" size={14} />} Approve and apply
           </button>
         </div>
       )}
       {action.status === 'applied' && (
-        <p className="small success">
-          <Icon name="check" size={13} /> Applied {action.decided_at && formatDateTime(action.decided_at)}. It's in the
+        <div className="ac-outcome success">
+          <Icon name="check-circle" size={14} /> Applied {action.decided_at && formatDateTime(action.decided_at)}. It's in the
           candidate's history and the audit log.
-        </p>
+        </div>
       )}
-      {action.status === 'rejected' && <p className="small muted">Rejected. Nothing was changed.</p>}
+      {action.status === 'rejected' && (
+        <div className="ac-outcome neutral">
+          <Icon name="x-circle" size={14} /> Rejected. Nothing was changed.
+        </div>
+      )}
       {action.status === 'failed' && (
-        <p className="small error">
-          <Icon name="alert" size={13} /> Not applied: {action.error}
-        </p>
+        <div className="ac-outcome danger">
+          <Icon name="alert-circle" size={14} /> Not applied: {action.error}
+        </div>
       )}
     </div>
   )
@@ -177,15 +177,18 @@ export function ApprovalList({ actions, onDecide, onOpenCandidate, highlight = f
     <div className="approval-list">
       {pending.length > 1 && (
         <div className="batch-bar">
-          <span>
-            <Icon name="shield" size={14} /> {pending.length} changes wait for your approval
+          <span className="row gap-sm">
+            <Icon name="shield" size={15} />
+            <span>
+              <strong>{pending.length} changes</strong> wait for your approval. Each is checked on its own.
+            </span>
           </span>
           <div className="row gap-sm">
-            <button className="primary" disabled={busy} onClick={() => decideAll('approve')}>
-              Approve all {pending.length}
-            </button>
-            <button disabled={busy} onClick={() => decideAll('reject')}>
+            <button className="sm" disabled={busy} onClick={() => decideAll('reject')}>
               Reject all
+            </button>
+            <button className="primary sm" disabled={busy} onClick={() => decideAll('approve')}>
+              {busy && <Icon name="loader" size={13} className="spin" />} Approve all {pending.length}
             </button>
           </div>
         </div>

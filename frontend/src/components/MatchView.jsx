@@ -1,4 +1,4 @@
-import { Chip, ScoreMeter } from './ui'
+import { Chip, ScoreMeter, ScoreRing } from './ui'
 import Icon from './Icon'
 
 /* The full, explained result of matching one candidate to one job (GET /intelligence/match/). */
@@ -10,13 +10,14 @@ export default function MatchView({ analysis, compact = false }) {
   return (
     <div className="match-view">
       <div className="match-score">
-        <div>
-          <div className="match-number">{a.score === null ? '—' : `${a.score}%`}</div>
-          <div className="small muted">
-            {a.score === null ? 'Not scored' : `match · based on ${a.coverage}% of the criteria`}
+        <ScoreRing score={a.score} coverage={a.coverage} size="lg" />
+        <div className="grow">
+          <div className="match-caption">
+            {a.score === null ? 'Not scored yet' : `${a.score}% match`}
+            {a.score !== null && <span className="muted"> · based on {a.coverage}% of the criteria</span>}
           </div>
+          <p className="match-explanation">{a.explanation}</p>
         </div>
-        <p className="match-explanation">{a.explanation}</p>
       </div>
 
       {a.components?.length > 0 && (
@@ -39,9 +40,9 @@ export default function MatchView({ analysis, compact = false }) {
         </div>
       )}
 
-      <div className={compact ? '' : 'match-grid'}>
+      <div className={compact ? 'match-stack' : 'match-grid'}>
         <div>
-          <h3>Skills found</h3>
+          <h3 className="sub-heading">Skills found</h3>
           <div className="chips">
             {a.matched_skills.map((m) => (
               <Chip
@@ -56,7 +57,7 @@ export default function MatchView({ analysis, compact = false }) {
             ))}
             {a.matched_skills.length === 0 && <span className="muted small">None found in the profile.</span>}
           </div>
-          <h3>Not found in the profile</h3>
+          <h3 className="sub-heading">Not found in the profile</h3>
           <div className="chips">
             {a.missing_skills.map((m) => (
               <Chip key={m.skill} tone="missing" title="Not mentioned in the record. That is missing information, not proof they lack it.">
@@ -69,7 +70,7 @@ export default function MatchView({ analysis, compact = false }) {
         </div>
 
         <div>
-          <h3>Strengths</h3>
+          <h3 className="sub-heading">Strengths</h3>
           <ul className="evidence-list good">
             {a.strengths.map((s) => (
               <li key={s}>
@@ -80,7 +81,7 @@ export default function MatchView({ analysis, compact = false }) {
           </ul>
           {negative.length > 0 && (
             <>
-              <h3>Evidence against</h3>
+              <h3 className="sub-heading">Evidence against</h3>
               <ul className="evidence-list bad">
                 {negative.map((g) => (
                   <li key={g.text}>
@@ -90,7 +91,7 @@ export default function MatchView({ analysis, compact = false }) {
               </ul>
             </>
           )}
-          <h3>Missing information</h3>
+          <h3 className="sub-heading">Missing information</h3>
           <ul className="evidence-list neutral">
             {missingInfo.map((g) => (
               <li key={g.text}>
@@ -106,7 +107,7 @@ export default function MatchView({ analysis, compact = false }) {
         <div className="match-grid">
           {a.relevant_experience?.length > 0 && (
             <div>
-              <h3>Relevant experience</h3>
+              <h3 className="sub-heading">Relevant experience</h3>
               <ul className="quote-list">
                 {a.relevant_experience.map((e) => (
                   <li key={e.text}>
@@ -118,7 +119,7 @@ export default function MatchView({ analysis, compact = false }) {
           )}
           {a.relevant_projects?.length > 0 && (
             <div>
-              <h3>Relevant projects</h3>
+              <h3 className="sub-heading">Relevant projects</h3>
               <ul className="quote-list">
                 {a.relevant_projects.map((p) => (
                   <li key={p.text}>

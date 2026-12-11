@@ -1,5 +1,5 @@
 import Icon from './Icon'
-import { ErrorBanner, Loading, ScoreMeter } from './ui'
+import { Avatar, ErrorBanner, Loading, ScoreMeter } from './ui'
 import { noticeText } from '../constants'
 import useApi from '../useApi'
 
@@ -21,14 +21,17 @@ export default function CompareView({ jobId, ids, dataVersion }) {
 export function CompareTable({ data }) {
   const cands = data.candidates
   return (
-    <div className="table-wrap flat">
+    <div className="table-wrap bare compare-wrap">
       <table className="compare">
         <thead>
           <tr>
             <th>Requirement</th>
             {cands.map((c) => (
-              <th key={c.candidate_id}>
-                <a href={`#/candidates/${c.candidate_id}`}>{c.name}</a>
+              <th key={c.candidate_id} className="cand-col">
+                <a href={`#/candidates/${c.candidate_id}`} className="compare-person">
+                  <Avatar name={c.name} size="sm" />
+                  <span>{c.name}</span>
+                </a>
               </th>
             ))}
           </tr>
@@ -45,7 +48,7 @@ export function CompareTable({ data }) {
           {data.rows.map((row) => (
             <tr key={row.requirement}>
               <td>
-                {row.requirement} <span className="muted small">{row.required ? 'required' : 'preferred'}</span>
+                <span className="req-name">{row.requirement}</span> <span className={`req-kind ${row.required ? 'req' : 'pref'}`}>{row.required ? 'Required' : 'Preferred'}</span>
               </td>
               {cands.map((c) => {
                 const cell = row.cells[c.candidate_id]
@@ -56,7 +59,7 @@ export function CompareTable({ data }) {
                       className={`cell-mark ${look.tone}`}
                       title={cell.via ? `Implied by ${cell.via}` : cell.source ? `From ${cell.source}` : look.label}
                     >
-                      <Icon name={look.icon} size={13} /> {look.label}
+                      <Icon name={look.icon} size={12} /> {look.label}
                       {cell.via && <span className="muted small"> via {cell.via}</span>}
                     </span>
                   </td>

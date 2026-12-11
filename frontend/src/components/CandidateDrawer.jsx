@@ -1,136 +1,147 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { api } from '../api'
-import { allowedMoves, noticeText, stageLabel } from '../constants'
+import { noticeText } from '../constants'
+import { formatDate } from '../format'
+import { moveCandidate } from '../moves'
 import useApi from '../useApi'
 import CandidateForm from './CandidateForm'
-import StageBadge from './StageBadge'
+import { useFeedback } from './feedbackContext'
+import History from './History'
+import Icon from './Icon'
+import StageMenu from './StageMenu'
+import StageStepper from './StageStepper'
+import { Avatar, Banner, Drawer, ErrorBanner, Loading } from './ui'
 
-const VIA_LABEL = { ui: 'in the app', assistant: 'via assistant, approved', import: 'CSV import' }
+const skillsOf = (text) =>
+  (text || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
 
+/* Quick look at a candidate without leaving the page (pipeline, assistant, intelligence). */
 export default function CandidateDrawer({ id, user, dataVersion, onClose, onChanged }) {
   const { data: c, error, reload } = useApi(`/candidates/${id}/`, null, dataVersion)
   const jobs = useApi('/jobs/', null, dataVersion)
+  const { toast } = useFeedback()
   const [editing, setEditing] = useState(false)
-  const [actionError, setActionError] = useState('')
-
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
 
   async function move(stage) {
-    setActionError('')
-    try {
-      await api(`/candidates/${id}/move/`, { method: 'POST', body: { stage } })
+    if (await moveCandidate({ id, name: c.full_name, stage }, toast)) {
       reload()
       onChanged()
-    } catch (err) {
-      setActionError(err.message)
     }
   }
 
   async function save(values) {
     await api(`/candidates/${id}/`, { method: 'PATCH', body: values })
     setEditing(false)
+    toast(`${values.full_name}'s details were saved.`, { title: 'Saved' })
     reload()
     onChanged()
   }
 
+  if (!c) {
+    return (
+      <Drawer title="Candidate" onClose={onClose}>
+        <ErrorBanner error={error} />
+        {!error && <Loading rows={6} />}
+      </Drawer>
+    )
+  }
+
+  if (editing) {
+    return (
+      <Drawer title={`Edit ${c.full_name}`} onClose={() => setEditing(false)}>
+        <CandidateForm initial={c} jobs={jobs.data ?? []} onSubmit={save} onCancel={() => setEditing(false)} />
+      </Drawer>
+    )
+  }
+
+  const skills = skillsOf(c.skills)
   return (
-    <div className="drawer-backdrop" onClick={onClose}>
-      <aside className="drawer" onClick={(e) => e.stopPropagation()}>
-        <button className="close" onClick={onClose} aria-label="Close">
-          ×
-        </button>
-        {error && <p className="error">{error}</p>}
-        {!c ? (
-          <p className="muted">Loading…</p>
-        ) : editing ? (
-          <>
-            <h2>Edit {c.full_name}</h2>
-            <CandidateForm initial={c} jobs={jobs.data ?? []} onSubmit={save} onCancel={() => setEditing(false)} />
-          </>
-        ) : (
-          <>
-            <h2>{c.full_name}</h2>
-            <p className="muted">
-              {c.job_title ?? 'No job'} · <StageBadge stage={c.stage} /> ·{' '}
-              <a href={`#/candidates/${c.id}`} onClick={onClose}>
-                Open full profile
-              </a>
-            </p>
-
-            {c.can_edit ? (
-              <div className="row gap">
-                <select value="" onChange={(e) => e.target.value && move(e.target.value)}>
-                  <option value="">Move to stage…</option>
-                  {allowedMoves(c.stage, user.role).map((s) => (
-                    <option key={s} value={s}>
-                      {stageLabel(s)}
-                    </option>
-                  ))}
-                </select>
-                <button onClick={() => setEditing(true)}>Edit details</button>
-              </div>
-            ) : (
-              <p className="note">
-                {user.role === 'viewer'
-                  ? 'Your role is read-only.'
-                  : 'Read-only for you: this candidate is on a job owned by another recruiter.'}
-              </p>
-            )}
-            {actionError && <p className="error">{actionError}</p>}
-
-            <dl className="facts">
-              <dt>Email</dt>
-              <dd>{c.email || '—'}</dd>
-              <dt>Phone</dt>
-              <dd>{c.phone || '—'}</dd>
-              <dt>Notice</dt>
-              <dd>{noticeText(c.notice_period_days)}</dd>
-              <dt>Experience</dt>
-              <dd>{c.experience_years !== null ? `${Number(c.experience_years)} years` : '—'}</dd>
-              <dt>Education</dt>
-              <dd>{c.education || '—'}</dd>
-              <dt>Location</dt>
-              <dd>{c.location || '—'}</dd>
-              <dt>Skills</dt>
-              <dd>{c.skills || '—'}</dd>
-              <dt>Source</dt>
-              <dd>{c.source || '—'}</dd>
-              <dt>Applied on</dt>
-              <dd>{c.applied_on || '—'}</dd>
-            </dl>
-
-            <h3>Notes</h3>
-            <p className="notes">{c.notes || <span className="muted">No notes yet.</span>}</p>
-
-            <h3>Activity</h3>
-            <ul className="activity">
-              {c.activities.map((a) => (
-                <li key={a.id}>
-                  <span>{a.summary}</span>
-                  <span className="muted small">
-                    {a.actor ?? 'system'} · {VIA_LABEL[a.via] ?? a.via} · {new Date(a.created_at).toLocaleString()}
-                  </span>
-                  {a.via === 'import' && a.changes?.fixes?.length > 0 && (
-                    <details>
-                      <summary className="small">What the import cleaned ({a.changes.fixes.length})</summary>
-                      <ul className="small">
-                        {a.changes.fixes.map((f, i) => (
-                          <li key={i}>{f}</li>
-                        ))}
-                      </ul>
-                    </details>
-                  )}
-                </li>
-              ))}
-              {c.activities.length === 0 && <li className="muted">No changes yet.</li>}
-            </ul>
-          </>
+    <Drawer
+      title={
+        <span className="row gap">
+          <Avatar name={c.full_name} />
+          <span className="stack tight" style={{ gap: 0 }}>
+            <span>{c.full_name}</span>
+            <span className="small muted" style={{ fontWeight: 400 }}>
+              {c.job_title ?? 'No job'}
+            </span>
+          </span>
+        </span>
+      }
+      onClose={onClose}
+      footer={
+        <>
+          <a className="button-link" href={`#/candidates/${c.id}`} onClick={onClose}>
+            <Icon name="external" size={14} /> Full profile
+          </a>
+          {c.can_edit && (
+            <>
+              <button onClick={() => setEditing(true)}>
+                <Icon name="edit" size={14} /> Edit
+              </button>
+              <StageMenu stage={c.stage} role={user.role} onMove={move} />
+            </>
+          )}
+        </>
+      }
+    >
+      <div className="stack loose">
+        <StageStepper stage={c.stage} />
+        {!c.can_edit && (
+          <Banner tone="info" icon="lock">
+            {user.role === 'viewer'
+              ? 'Your role is read-only.'
+              : 'Read-only for you: this candidate is on a job owned by another recruiter.'}
+          </Banner>
         )}
-      </aside>
-    </div>
+
+        <dl className="kv">
+          <dt>Email</dt>
+          <dd>{c.email || '—'}</dd>
+          <dt>Phone</dt>
+          <dd>{c.phone || '—'}</dd>
+          <dt>Experience</dt>
+          <dd>{c.experience_years !== null ? `${Number(c.experience_years)} years` : '—'}</dd>
+          <dt>Notice</dt>
+          <dd>{noticeText(c.notice_period_days)}</dd>
+          <dt>Location</dt>
+          <dd>{c.location || '—'}</dd>
+          <dt>Education</dt>
+          <dd>{c.education || '—'}</dd>
+          <dt>Source</dt>
+          <dd>{c.source || '—'}</dd>
+          <dt>Applied</dt>
+          <dd>{formatDate(c.applied_on)}</dd>
+        </dl>
+
+        <div>
+          <h3 className="sub-heading">Skills</h3>
+          {skills.length ? (
+            <div className="chips">
+              {skills.map((s) => (
+                <span key={s} className="skill">
+                  {s}
+                </span>
+              ))}
+            </div>
+          ) : (
+            <p className="muted small">None recorded.</p>
+          )}
+        </div>
+
+        <div>
+          <h3 className="sub-heading">Notes</h3>
+          <p className="notes">{c.notes || <span className="muted">No notes yet.</span>}</p>
+        </div>
+
+        <div>
+          <h3 className="sub-heading">History</h3>
+          <History activities={c.activities} />
+        </div>
+      </div>
+    </Drawer>
   )
 }

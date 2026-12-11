@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { api } from '../api'
 import Icon from '../components/Icon'
 import StageBadge from '../components/StageBadge'
-import { Chip, EmptyState, ErrorBanner, Loading, PageHeader, Panel, ScoreMeter } from '../components/ui'
+import { useFeedback } from '../components/feedbackContext'
+import { Banner, Chip, EmptyState, ErrorBanner, Loading, PageHeader, Panel, ScoreMeter } from '../components/ui'
 import { navigate } from '../router'
 import useApi from '../useApi'
 
@@ -25,6 +26,8 @@ export default function Resumes({ user, dataVersion, onChanged }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
+  const [over, setOver] = useState(false)
+  const { toast } = useFeedback()
 
   async function parse(e) {
     e.preventDefault()
@@ -47,8 +50,10 @@ export default function Resumes({ user, dataVersion, onChanged }) {
   if (user.role === 'viewer') {
     return (
       <>
-        <PageHeader title="Resume processing" />
-        <EmptyState icon="shield" title="Read-only role">Only admins and recruiters can add candidates.</EmptyState>
+        <PageHeader title="Resume upload" />
+        <div className="panel">
+          <EmptyState icon="lock" title="Read-only role">Only admins and recruiters can add candidates.</EmptyState>
+        </div>
       </>
     )
   }
@@ -58,20 +63,36 @@ export default function Resumes({ user, dataVersion, onChanged }) {
   return (
     <>
       <PageHeader
-        title="Resume processing"
+        title="Resume upload"
         subtitle="Upload a resume to draft a candidate. You review every extracted value, with the line it came from, before anything is saved."
       />
 
-      <Panel>
+      <Panel className="resume-intake">
         <form className="resume-upload" onSubmit={parse}>
-          <label className="dropzone">
-            <Icon name="upload" size={22} />
-            <span>
-              <strong>{file ? file.name : 'Choose a PDF, DOCX or TXT resume'}</strong>
-              <span className="small muted block">Up to 5 MB. Try the files in sample_data/resumes.</span>
+          <label
+            className={`dropzone ${over ? 'over' : ''}`}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setOver(true)
+            }}
+            onDragLeave={() => setOver(false)}
+            onDrop={(e) => {
+              e.preventDefault()
+              setOver(false)
+              if (e.dataTransfer.files[0]) {
+                setFile(e.dataTransfer.files[0])
+                setResult(null)
+              }
+            }}
+          >
+            <span className="dz-icon">
+              <Icon name={file ? 'file' : 'upload'} size={18} />
             </span>
+            <strong>{file ? file.name : 'Drop a resume here, or click to choose'}</strong>
+            <span className="small">PDF, DOCX or TXT, up to 5 MB. Try the files in sample_data/resumes.</span>
             <input
               type="file"
+              className="sr-only"
               accept=".pdf,.docx,.txt,.md"
               onChange={(e) => {
                 setFile(e.target.files[0] ?? null)
@@ -79,36 +100,58 @@ export default function Resumes({ user, dataVersion, onChanged }) {
               }}
             />
           </label>
-          {!file && (
-            <textarea rows={3} placeholder="…or paste resume text here" value={pasted} onChange={(e) => setPasted(e.target.value)} />
+          {!file ? (
+            <div className="paste-box">
+              <span className="or">or paste the text</span>
+              <textarea rows={4} placeholder="Paste resume text here…" value={pasted} onChange={(e) => setPasted(e.target.value)} />
+            </div>
+          ) : (
+            <div className="paste-box file-chosen">
+              <Icon name="check-circle" size={18} />
+              <span className="grow">
+                <strong>{file.name}</strong>
+                <span className="xsmall muted">{(file.size / 1024).toFixed(1)} KB, ready to read</span>
+              </span>
+              <button
+                type="button"
+                className="ghost sm"
+                onClick={() => {
+                  setFile(null)
+                  setResult(null)
+                }}
+              >
+                <Icon name="x" size={13} /> Remove
+              </button>
+            </div>
           )}
-          <div className="row gap">
+          <div className="intake-actions">
+            <label className="check">
+              <input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} /> Also ask the language model to fill
+              gaps <span className="hint">values are kept only if found in the resume</span>
+            </label>
             <button className="primary" disabled={busy || (!file && !pasted.trim())}>
+              {busy ? <Icon name="loader" size={14} className="spin" /> : <Icon name="zap" size={14} />}
               {busy ? 'Reading…' : 'Extract details'}
             </button>
-            <label className="check-label">
-              <input type="checkbox" checked={useLlm} onChange={(e) => setUseLlm(e.target.checked)} /> Also ask the language
-              model to fill gaps <span className="muted small">(values kept only if found in the resume)</span>
-            </label>
-            {file && (
-              <button type="button" className="link small" onClick={() => { setFile(null); setResult(null) }}>
-                Remove file
-              </button>
-            )}
           </div>
         </form>
       </Panel>
 
       <ErrorBanner error={error} />
-      {busy && <Loading rows={5} label="Reading resume" />}
+      {busy && (
+        <div className="panel">
+          <Loading rows={5} label="Reading resume" />
+        </div>
+      )}
       {result && (
         <Review
           key={result.text.length + (result.filename ?? '')}
           result={result}
           jobs={addableJobs}
           useLlm={useLlm}
-          onSaved={(id) => {
+          onSaved={(id, message) => {
             onChanged()
+            toast(message, { title: 'Saved' })
             navigate(`candidates/${id}`)
           }}
         />
@@ -139,7 +182,7 @@ function Review({ result, jobs, useLlm, onSaved }) {
     for (const k of ['experience_years', 'notice_period_days', 'job', 'email']) if (body[k] === '') body[k] = null
     try {
       const created = await api('/candidates/', { method: 'POST', body })
-      onSaved(created.id)
+      onSaved(created.id, `${created.full_name} was created from the resume.`)
     } catch (err) {
       setError(err.message)
     } finally {
@@ -150,16 +193,16 @@ function Review({ result, jobs, useLlm, onSaved }) {
   return (
     <>
       {result.warnings.map((w) => (
-        <p key={w} className="note warn">
-          <Icon name="alert" size={14} /> {w}
-        </p>
+        <Banner key={w} tone="warn">
+          {w}
+        </Banner>
       ))}
       {useLlm && !result.llm_available && (
-        <p className="note">No API key is configured on the server, so only rule-based extraction ran.</p>
+        <Banner tone="info">No API key is configured on the server, so only rule-based extraction ran.</Banner>
       )}
 
-      <div className="grid-2 align-start">
-        <Panel title="Extracted details" subtitle="Edit anything that's wrong. The line each value came from is shown under it.">
+      <div className="resume-review">
+        <Panel icon="edit" title="Extracted details" subtitle="Edit anything that's wrong. The line each value came from is shown under it.">
           <div className="form-grid">
             {FIELDS.map(({ key, label, type, wide }) => (
               <label key={key} className={wide ? 'wide' : ''}>
@@ -204,9 +247,9 @@ function Review({ result, jobs, useLlm, onSaved }) {
             </label>
           </div>
           {result.dropped?.length > 0 && (
-            <details>
-              <summary className="small">{result.dropped.length} model suggestion(s) dropped: not found in the resume</summary>
-              <ul className="small">
+            <details className="hist-details">
+              <summary>{result.dropped.length} model suggestion(s) dropped: not found in the resume</summary>
+              <ul>
                 {result.dropped.map((d, i) => (
                   <li key={i}>
                     {d.field}: {d.value}
@@ -218,10 +261,10 @@ function Review({ result, jobs, useLlm, onSaved }) {
         </Panel>
 
         <div className="stack">
-          <Panel title="Possible duplicates" subtitle="Checked by email, phone and name">
+          <Panel icon="candidates" title="Possible duplicates" subtitle="Checked by email, phone and name">
             {result.duplicates.length === 0 ? (
-              <p className="small muted">
-                <Icon name="check" size={14} /> No existing candidate matches.
+              <p className="small ok row gap-sm">
+                <Icon name="check-circle" size={14} /> No existing candidate matches.
               </p>
             ) : (
               <ul className="dup-list">
@@ -244,16 +287,16 @@ function Review({ result, jobs, useLlm, onSaved }) {
             )}
           </Panel>
 
-          <Panel title="Suggested jobs" subtitle="Open jobs ranked by the same explainable score">
-            {result.suggested_jobs.length === 0 && <p className="small muted">No open job has enough overlap to score.</p>}
+          <Panel icon="target" title="Suggested jobs" flush subtitle="Open jobs ranked by the same explainable score">
+            {result.suggested_jobs.length === 0 && <p className="small muted pad">No open job has enough overlap to score.</p>}
             <ul className="suggest-list">
               {result.suggested_jobs.map((s) => {
                 const allowed = jobs.some((j) => j.id === s.job_id)
                 return (
                   <li key={s.job_id}>
-                    <div>
+                    <div className="grow">
                       <strong>{s.title}</strong>
-                      <div className="small muted">{s.explanation}</div>
+                      <div className="xsmall muted">{s.explanation}</div>
                       {allowed ? (
                         <button className="link small" onClick={() => setValues((v) => ({ ...v, job: String(s.job_id) }))}>
                           Use this job
@@ -270,10 +313,10 @@ function Review({ result, jobs, useLlm, onSaved }) {
           </Panel>
 
           {(result.projects.length > 0 || result.experience_lines.length > 0) && (
-            <Panel title="Also found">
+            <Panel icon="quote" title="Also found">
               {result.experience_lines.length > 0 && (
                 <>
-                  <h3>Experience</h3>
+                  <h3 className="sub-heading">Experience</h3>
                   <ul className="quote-list">
                     {result.experience_lines.slice(0, 6).map((l) => (
                       <li key={l}>{l}</li>
@@ -283,7 +326,7 @@ function Review({ result, jobs, useLlm, onSaved }) {
               )}
               {result.projects.length > 0 && (
                 <>
-                  <h3>Projects</h3>
+                  <h3 className="sub-heading">Projects</h3>
                   <ul className="quote-list">
                     {result.projects.map((l) => (
                       <li key={l}>{l}</li>
@@ -296,7 +339,7 @@ function Review({ result, jobs, useLlm, onSaved }) {
         </div>
       </div>
 
-      <Panel title="Save" subtitle="Nothing has been saved yet. Choose what to do with this resume.">
+      <Panel icon="check-circle" title="Save" subtitle="Nothing has been saved yet. Choose what to do with this resume." className="save-panel">
         <div className="save-options">
           <label className="radio-card">
             <input type="radio" name="mode" checked={mode === 'create'} onChange={() => setMode('create')} />
@@ -320,7 +363,7 @@ function Review({ result, jobs, useLlm, onSaved }) {
             </label>
           ))}
         </div>
-        {error && <p className="error">{error}</p>}
+        {error && <p className="error small">{error}</p>}
         {mode === 'create' ? (
           <button className="primary" disabled={saving || !values.full_name.trim()} onClick={create}>
             {saving ? 'Saving…' : 'Create candidate'}
@@ -358,7 +401,7 @@ function UpdateExisting({ id, values, resumeText, onSaved }) {
     for (const k of rows) if (chosen[k]) body[k] = values[k]
     try {
       await api(`/candidates/${id}/`, { method: 'PATCH', body })
-      onSaved(id)
+      onSaved(id, `${current.full_name} was updated from the resume.`)
     } catch (err) {
       setSaveError(err.message)
     } finally {
@@ -367,11 +410,11 @@ function UpdateExisting({ id, values, resumeText, onSaved }) {
   }
 
   if (!current.can_edit) {
-    return <p className="note">You can't edit {current.full_name}: they are on a job owned by another recruiter.</p>
+    return <Banner tone="info" icon="lock">You can't edit {current.full_name}: they are on a job owned by another recruiter.</Banner>
   }
   return (
     <>
-      <div className="table-wrap flat">
+      <div className="table-wrap update-table">
         <table>
           <thead>
             <tr>
@@ -409,7 +452,7 @@ function UpdateExisting({ id, values, resumeText, onSaved }) {
         </table>
       </div>
       {rows.length === 0 && <p className="small muted">Every other field already matches.</p>}
-      {saveError && <p className="error">{saveError}</p>}
+      {saveError && <p className="error small">{saveError}</p>}
       <button className="primary" disabled={saving} onClick={save}>
         {saving ? 'Saving…' : `Update ${current.full_name}`}
       </button>

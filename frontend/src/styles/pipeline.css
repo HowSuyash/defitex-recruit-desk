@@ -1,0 +1,299 @@
+/* Hiring pipeline (Kanban) */
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(228px, 1fr));
+  gap: 12px;
+  align-items: start;
+  overflow-x: auto;
+  padding-bottom: 12px;
+  margin: 0 -4px;
+  padding-left: 4px;
+  padding-right: 4px;
+  scrollbar-width: thin;
+}
+
+.column {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 220px;
+  border-radius: var(--r-lg);
+  background: #f0f2f7;
+  border: 1px solid transparent;
+  transition:
+    background var(--t) var(--ease),
+    border-color var(--t) var(--ease),
+    opacity var(--t) var(--ease);
+}
+
+.column-rejected {
+  background: #f3f3f6;
+}
+
+.col-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 12px 8px 14px;
+}
+
+.col-head h2 {
+  font-size: var(--fs);
+  font-weight: 600;
+}
+
+.col-count {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-pill);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.col-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 8px 10px;
+  min-height: 120px;
+}
+
+/* Drag feedback: allowed columns light up, others fade. */
+.board.is-dragging .column.can-drop {
+  background: var(--accent-soft);
+  border-color: var(--accent-soft-2);
+  border-style: dashed;
+}
+
+.board.is-dragging .column.no-drop {
+  opacity: 0.5;
+}
+
+.column.drop-over {
+  background: #e6e4fe !important;
+  border-color: var(--accent) !important;
+  border-style: solid !important;
+}
+
+.col-empty {
+  display: grid;
+  place-items: center;
+  height: 72px;
+  border: 1.5px dashed #d9dce6;
+  border-radius: var(--r);
+  color: var(--faint);
+  font-size: var(--fs-sm);
+}
+
+.col-empty.drop {
+  border-color: var(--accent);
+  color: var(--accent-text);
+}
+
+/* Card */
+.kcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+  outline: none;
+  transition:
+    border-color var(--t-fast) var(--ease),
+    box-shadow var(--t-fast) var(--ease),
+    transform var(--t-fast) var(--ease),
+    opacity var(--t-fast) var(--ease);
+  animation: rise-in var(--t) var(--ease);
+}
+
+.kcard:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-md);
+}
+
+.kcard:focus-visible {
+  box-shadow: var(--focus);
+  border-color: var(--accent);
+}
+
+.kcard.draggable {
+  cursor: grab;
+}
+
+.kcard.draggable:active {
+  cursor: grabbing;
+}
+
+.kcard.dragging {
+  opacity: 0.4;
+  transform: scale(0.98);
+}
+
+.kcard.saving {
+  border-color: var(--accent-soft-2);
+  background: #fcfcff;
+}
+
+.kcard.landed {
+  animation: landed 1.2s var(--ease);
+}
+
+@keyframes landed {
+  0% {
+    box-shadow: 0 0 0 3px var(--accent-soft-2);
+    border-color: var(--accent);
+  }
+
+  100% {
+    box-shadow: var(--shadow-xs);
+  }
+}
+
+.kcard.skeleton-card {
+  gap: 8px;
+  cursor: default;
+}
+
+.kc-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  min-width: 0;
+}
+
+.kc-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+  line-height: 1.35;
+}
+
+.kc-name strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs);
+  font-weight: 600;
+}
+
+.kc-name span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-size: var(--fs-xs);
+}
+
+.kc-grip {
+  flex: none;
+  color: var(--faint);
+  opacity: 0;
+  transition: opacity var(--t-fast) var(--ease);
+}
+
+.kcard:hover .kc-grip {
+  opacity: 1;
+}
+
+.kc-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.kc-skills .skill {
+  height: 20px;
+  padding: 0 7px;
+  font-size: 10.5px;
+}
+
+.kc-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 24px;
+  font-size: var(--fs-xs);
+}
+
+.kc-meta {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.kc-meta + .kc-meta::before {
+  content: '·';
+  margin-right: 6px;
+  color: var(--faint);
+}
+
+.kc-meta.soon {
+  color: var(--success-text);
+  font-weight: 500;
+}
+
+.kc-days {
+  color: var(--faint);
+}
+
+.kc-stuck {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  background: var(--warning-soft);
+  color: var(--warning-text);
+  font-weight: 600;
+}
+
+.kc-saving {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-text);
+  font-weight: 500;
+}
+
+.kc-menu {
+  margin-left: auto;
+}
+
+.kc-menu button.stage-trigger {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+
+.kc-menu button.stage-trigger:hover:not(:disabled),
+.kc-menu button.stage-trigger[aria-expanded='true'] {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.kc-menu .menu {
+  min-width: 170px;
+}
+
+@media (max-width: 900px) {
+  .board {
+    grid-template-columns: repeat(6, 250px);
+  }
+}

@@ -1,0 +1,112 @@
+/*
+ * Design tokens. Every colour, radius, shadow, size and duration in the app comes from here.
+ * Pages never invent their own values; change the look in this file.
+ */
+:root {
+  /* Surfaces */
+  --bg: #f8f9fc;
+  --surface: #ffffff;
+  --surface-2: #f3f4f8; /* insets, table headers, hovered rows */
+  --surface-3: #eceef4;
+  --border: #e5e7ee;
+  --border-strong: #d5d9e3;
+
+  /* Text */
+  --text: #172033;
+  --text-2: #3d4659; /* body copy that is not the main point */
+  --muted: #778196;
+  --faint: #a3abbc;
+
+  /* Accent */
+  --accent: #635beb;
+  --accent-hover: #544ce0;
+  --accent-press: #4840cf;
+  --accent-soft: #efeefe;
+  --accent-soft-2: #e2e0fd;
+  --accent-text: #4b43d1;
+  --focus: 0 0 0 3px rgba(99, 91, 235, 0.22);
+
+  /* Status: each has a strong value (icons, fills) and a soft one (backgrounds), plus text that
+     passes contrast on the soft background. Status colours are only used for status. */
+  --success: #16a36a;
+  --success-soft: #e7f6ef;
+  --success-text: #0f7a4f;
+  --warning: #e9a23b;
+  --warning-soft: #fdf4e6;
+  --warning-text: #95600f;
+  --danger: #dc5252;
+  --danger-soft: #fcecec;
+  --danger-text: #b23434;
+  --info-soft: #eef3fb;
+  --info-text: #3d5d94;
+
+  /* Pipeline stages: quiet, distinct hues; always shown with the stage name. */
+  --stage-applied: #8a93a6;
+  --stage-screening: #635beb;
+  --stage-interview: #2f8fd6;
+  --stage-offer: #d9932b;
+  --stage-hired: #16a36a;
+  --stage-rejected: #c9585b;
+
+  /* Sidebar */
+  --sidebar: #0e1322;
+  --sidebar-2: #151b2e;
+  --sidebar-line: rgba(255, 255, 255, 0.07);
+  --sidebar-text: #9aa3b8;
+  --sidebar-text-strong: #e9ecf3;
+  --sidebar-hover: rgba(255, 255, 255, 0.05);
+  --sidebar-active: rgba(130, 124, 255, 0.14);
+
+  /* Shape */
+  --r-xs: 4px;
+  --r-sm: 6px;
+  --r: 8px;
+  --r-lg: 12px;
+  --r-pill: 999px;
+
+  /* Elevation: borders do most of the work, shadows only lift what floats. */
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-sm: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.04);
+  --shadow-md: 0 4px 12px -2px rgba(16, 24, 40, 0.08), 0 2px 4px -2px rgba(16, 24, 40, 0.04);
+  --shadow-lg: 0 16px 40px -8px rgba(16, 24, 40, 0.18), 0 4px 10px -4px rgba(16, 24, 40, 0.06);
+
+  /* Type */
+  --font: 'Inter Variable', Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', 'Cascadia Code', 'Segoe UI Mono', Menlo, Consolas, monospace;
+  --fs-xs: 11.5px;
+  --fs-sm: 12.5px;
+  --fs: 13.5px;
+  --fs-md: 15px;
+  --fs-lg: 18px;
+  --fs-xl: 22px;
+  --fs-2xl: 28px;
+  --lh: 1.55;
+
+  /* Space (4px grid) */
+  --s1: 4px;
+  --s2: 8px;
+  --s3: 12px;
+  --s4: 16px;
+  --s5: 20px;
+  --s6: 24px;
+  --s8: 32px;
+
+  /* Layout */
+  --sidebar-w: 244px;
+  --sidebar-w-collapsed: 64px;
+  --content-max: 1440px;
+
+  /* Motion: fast and quiet. */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+  --t-fast: 120ms;
+  --t: 180ms;
+  --t-slow: 260ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --t-fast: 0ms;
+    --t: 0ms;
+    --t-slow: 0ms;
+  }
+}

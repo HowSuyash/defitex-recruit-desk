@@ -1,39 +1,46 @@
 import { useState } from 'react'
 import { api } from '../api'
 import CandidateForm from '../components/CandidateForm'
+import { useFeedback } from '../components/feedbackContext'
+import History from '../components/History'
 import Icon from '../components/Icon'
 import MatchView from '../components/MatchView'
 import StageBadge from '../components/StageBadge'
-import { Drawer, EmptyState, ErrorBanner, Loading, PageHeader, Panel, ScoreMeter } from '../components/ui'
-import { allowedMoves, noticeText, stageLabel } from '../constants'
-import { daysSince, formatDate, formatDateTime, initials } from '../format'
+import StageMenu from '../components/StageMenu'
+import StageStepper from '../components/StageStepper'
+import { Avatar, Banner, Drawer, EmptyState, ErrorBanner, Loading, PageHeader, Panel, ScoreMeter, Skeleton } from '../components/ui'
+import { noticeText } from '../constants'
+import { daysSince, formatDate } from '../format'
+import { moveCandidate } from '../moves'
+import { link } from '../router'
 import useApi from '../useApi'
 
-const VIA_LABEL = { ui: 'in the app', assistant: 'via assistant, approved', import: 'CSV import' }
+const skillsOf = (text) =>
+  (text || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean)
 
 export default function CandidateProfile({ id, user, dataVersion, onChanged }) {
   const { data: c, error, loading, reload } = useApi(`/candidates/${id}/`, null, dataVersion)
   const jobs = useApi('/jobs/', null, dataVersion)
   const match = useApi(c?.job ? '/intelligence/match/' : null, { job: c?.job, candidate: id }, dataVersion)
   const suggested = useApi(`/intelligence/candidates/${id}/suggested-jobs/`, null, dataVersion)
+  const { toast } = useFeedback()
   const [editing, setEditing] = useState(false)
-  const [actionError, setActionError] = useState('')
   const [showResume, setShowResume] = useState(false)
 
   async function move(stage) {
-    setActionError('')
-    try {
-      await api(`/candidates/${id}/move/`, { method: 'POST', body: { stage } })
+    if (await moveCandidate({ id, name: c.full_name, stage }, toast)) {
       reload()
       onChanged()
-    } catch (err) {
-      setActionError(err.message)
     }
   }
 
   async function save(values) {
     await api(`/candidates/${id}/`, { method: 'PATCH', body: values })
     setEditing(false)
+    toast(`${values.full_name}'s details were saved.`, { title: 'Saved' })
     reload()
     onChanged()
   }
@@ -50,105 +57,127 @@ export default function CandidateProfile({ id, user, dataVersion, onChanged }) {
   if (loading && !c) {
     return (
       <>
-        <PageHeader title="Loading candidate…" back={back} />
-        <Panel>
+        <a className="back-link" href={back.href}>
+          <Icon name="back" size={14} /> {back.label}
+        </a>
+        <div className="panel profile-hero">
+          <div className="row gap-lg">
+            <Skeleton width={56} height={56} className="round" />
+            <div className="grow stack tight">
+              <Skeleton width="30%" height={18} />
+              <Skeleton width="45%" />
+            </div>
+          </div>
+        </div>
+        <div className="panel">
           <Loading rows={5} />
-        </Panel>
+        </div>
       </>
     )
   }
 
   const days = daysSince(c.stage_changed_at)
-  const moves = c.can_edit ? allowedMoves(c.stage, user.role) : []
+  const skills = skillsOf(c.skills)
   const otherSuggestions = (suggested.data?.suggestions ?? []).filter((s) => s.job_id !== c.job)
+  const open = ['applied', 'screening', 'interview', 'offer'].includes(c.stage)
 
   return (
     <>
-      <PageHeader
-        back={back}
-        title={
-          <span className="person big">
-            <span className="avatar lg">{initials(c.full_name)}</span>
-            <span>
-              {c.full_name}
-              <span className="subtitle-line">
-                {c.job ? <a href={`#/jobs/${c.job}`}>{c.job_title}</a> : 'No job'} · <StageBadge stage={c.stage} />
-                {days !== null && <span className="muted small"> · {days} days in this stage</span>}
-              </span>
-            </span>
-          </span>
-        }
-        actions={
-          c.can_edit && (
-            <>
-              {moves.length > 0 && (
-                <select value="" onChange={(e) => e.target.value && move(e.target.value)} aria-label="Move to stage">
-                  <option value="">Move to stage…</option>
-                  {moves.map((s) => (
-                    <option key={s} value={s}>
-                      {stageLabel(s)}
-                    </option>
-                  ))}
-                </select>
+      <a className="back-link" href={back.href}>
+        <Icon name="back" size={14} /> {back.label}
+      </a>
+
+      <section className="panel profile-hero">
+        <div className="ph-top">
+          <Avatar name={c.full_name} size="xl" />
+          <div className="ph-main">
+            <h1>{c.full_name}</h1>
+            <div className="ph-line">
+              {c.job ? (
+                <a href={`#/jobs/${c.job}`} className="ph-job">
+                  <Icon name="jobs" size={14} /> {c.job_title}
+                </a>
+              ) : (
+                <span className="muted">No job</span>
               )}
-              <button onClick={() => setEditing(true)}>Edit details</button>
-            </>
-          )
-        }
-      />
+              <StageBadge stage={c.stage} />
+              {days !== null && open && (
+                <span className={days >= 14 ? 'warn-text small' : 'muted small'}>
+                  <Icon name="clock" size={13} className="inline-icon" /> {days} day{days === 1 ? '' : 's'} in this stage
+                </span>
+              )}
+            </div>
+            <div className="ph-contact">
+              {c.email && (
+                <a href={`mailto:${c.email}`}>
+                  <Icon name="mail" size={14} /> {c.email}
+                </a>
+              )}
+              {c.phone && (
+                <span>
+                  <Icon name="phone" size={14} /> {c.phone}
+                </span>
+              )}
+              {c.location && (
+                <span>
+                  <Icon name="location" size={14} /> {c.location}
+                </span>
+              )}
+              {!c.email && !c.phone && !c.location && <span className="muted">No contact details recorded</span>}
+            </div>
+          </div>
+          {c.can_edit && (
+            <div className="ph-actions">
+              <button onClick={() => setEditing(true)}>
+                <Icon name="edit" size={14} /> Edit
+              </button>
+              <StageMenu stage={c.stage} role={user.role} onMove={move} />
+            </div>
+          )}
+        </div>
+        <StageStepper stage={c.stage} />
+      </section>
+
       {!c.can_edit && (
-        <p className="note">
-          <Icon name="info" size={14} />{' '}
+        <Banner tone="info" icon="lock">
           {user.role === 'viewer'
-            ? 'Your role is read-only.'
+            ? 'Your role is read-only. You can see everything but not change it.'
             : 'Read-only for you: this candidate is on a job owned by another recruiter.'}
-        </p>
+        </Banner>
       )}
-      <ErrorBanner error={actionError} />
 
       <div className="profile-grid">
         <div className="stack">
-          <Panel title="Profile">
-            <dl className="facts">
-              <dt>Email</dt>
-              <dd>{c.email || '—'}</dd>
-              <dt>Phone</dt>
-              <dd>{c.phone || '—'}</dd>
-              <dt>Notice</dt>
-              <dd>{noticeText(c.notice_period_days)}</dd>
-              <dt>Experience</dt>
-              <dd>{c.experience_years !== null ? `${Number(c.experience_years)} years` : '—'}</dd>
-              <dt>Education</dt>
-              <dd>{c.education || '—'}</dd>
-              <dt>Location</dt>
-              <dd>{c.location || '—'}</dd>
-              <dt>Source</dt>
-              <dd>{c.source || '—'}</dd>
-              <dt>Applied on</dt>
-              <dd>{formatDate(c.applied_on)}</dd>
-              <dt>Skills</dt>
-              <dd className="chips">
-                {c.skills
-                  ? c.skills.split(',').map((s) => (
-                      <span key={s} className="chip">
-                        {s.trim()}
-                      </span>
-                    ))
-                  : '—'}
-              </dd>
-            </dl>
-          </Panel>
-
-          <Panel title="Notes">
-            <p className="notes">{c.notes || <span className="muted">No notes yet.</span>}</p>
+          <Panel
+            title={c.job ? `Match for ${c.job_title}` : 'Job match'}
+            icon="target"
+            subtitle="Explainable score, built only from evidence in the record"
+            actions={
+              c.job && (
+                <a className="button-link sm" href={link('intelligence', { job: c.job, candidate: c.id })}>
+                  <Icon name="intelligence" size={14} /> Open in Intelligence
+                </a>
+              )
+            }
+          >
+            {!c.job && (
+              <EmptyState icon="jobs" title="Not attached to a job" compact>
+                See the jobs that fit below, then attach one from Edit.
+              </EmptyState>
+            )}
+            {c.job && match.loading && !match.data && <Loading rows={4} />}
+            <ErrorBanner error={match.error} />
+            {c.job && match.data && <MatchView analysis={match.data} compact />}
           </Panel>
 
           <Panel
             title="Resume"
+            icon="file"
             actions={
               c.resume_text && (
-                <button className="link small" onClick={() => setShowResume((v) => !v)}>
-                  {showResume ? 'Hide' : 'Show full text'}
+                <button className="ghost sm" onClick={() => setShowResume((v) => !v)}>
+                  {showResume ? 'Collapse' : 'Show full text'}
+                  <Icon name={showResume ? 'chevron-up' : 'chevron-down'} size={14} />
                 </button>
               )
             }
@@ -157,70 +186,68 @@ export default function CandidateProfile({ id, user, dataVersion, onChanged }) {
               <pre className={`resume-text ${showResume ? '' : 'clamped'}`}>{c.resume_text}</pre>
             ) : (
               <p className="muted small">
-                No resume on record. {c.can_edit && <a href="#/resumes">Upload one</a>} to improve matching.
+                No resume on record. {c.can_edit && <a href="#/resumes">Upload one</a>} to give matching more evidence.
               </p>
             )}
           </Panel>
 
-          <Panel title="History" subtitle="Every change, who made it and how" flush>
-            <ul className="timeline">
-              {c.activities.map((a) => (
-                <li key={a.id}>
-                  <span className={`dot via-${a.via}`} />
-                  <div>
-                    {a.summary}
-                    <div className="small muted">
-                      {a.actor ?? 'system'} · {VIA_LABEL[a.via] ?? a.via} · {formatDateTime(a.created_at)}
-                    </div>
-                    {a.via === 'import' && a.changes?.fixes?.length > 0 && (
-                      <details>
-                        <summary className="small">What the import cleaned ({a.changes.fixes.length})</summary>
-                        <ul className="small">
-                          {a.changes.fixes.map((f, i) => (
-                            <li key={i}>{f}</li>
-                          ))}
-                        </ul>
-                      </details>
-                    )}
-                  </div>
-                </li>
-              ))}
-              {c.activities.length === 0 && <li className="muted">No changes yet.</li>}
-            </ul>
+          <Panel title="Activity history" icon="history" subtitle="Every change, who made it and how">
+            <History activities={c.activities} />
           </Panel>
         </div>
 
         <div className="stack">
-          <Panel
-            title={c.job ? `Match for ${c.job_title}` : 'Job match'}
-            actions={
-              c.job && (
-                <a className="small" href={`#/intelligence?job=${c.job}&candidate=${c.id}`}>
-                  Open in Intelligence
-                </a>
-              )
-            }
-          >
-            {!c.job && <EmptyState title="Not attached to a job">Pick a job from the suggestions below.</EmptyState>}
-            {c.job && match.loading && !match.data && <Loading rows={4} />}
-            <ErrorBanner error={match.error} />
-            {c.job && match.data && <MatchView analysis={match.data} compact />}
+          <Panel title="Details" icon="user">
+            <dl className="kv">
+              <dt>Experience</dt>
+              <dd>{c.experience_years !== null ? `${Number(c.experience_years)} years` : '—'}</dd>
+              <dt>Notice</dt>
+              <dd>{noticeText(c.notice_period_days)}</dd>
+              <dt>Education</dt>
+              <dd>{c.education || '—'}</dd>
+              <dt>Source</dt>
+              <dd>{c.source || '—'}</dd>
+              <dt>Applied</dt>
+              <dd>{formatDate(c.applied_on)}</dd>
+              <dt>Added</dt>
+              <dd>{formatDate(c.created_at)}</dd>
+            </dl>
           </Panel>
 
-          <Panel title="Other jobs that fit" subtitle="Open jobs ranked by the same explainable score">
-            {suggested.loading && !suggested.data && <Loading rows={2} />}
+          <Panel title="Skills" icon="award" actions={skills.length > 0 && <span className="chip outline">{skills.length}</span>}>
+            {skills.length ? (
+              <div className="chips">
+                {skills.map((s) => (
+                  <span key={s} className="skill">
+                    {s}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="muted small">No skills recorded.</p>
+            )}
+          </Panel>
+
+          <Panel title="Notes" icon="edit">
+            <p className="notes">{c.notes || <span className="muted">No notes yet.</span>}</p>
+          </Panel>
+
+          <Panel title="Other jobs that fit" icon="compare" subtitle="Open jobs ranked by the same explainable score" flush>
+            {suggested.loading && !suggested.data && (
+              <div className="pad">
+                <Loading rows={2} />
+              </div>
+            )}
             {suggested.data && otherSuggestions.length === 0 && (
-              <p className="muted small">No other open job has enough overlap to score.</p>
+              <p className="muted small pad">No other open job has enough overlap to score.</p>
             )}
             <ul className="suggest-list">
               {otherSuggestions.map((s) => (
                 <li key={s.job_id}>
-                  <div>
-                    <a href={`#/intelligence?job=${s.job_id}&candidate=${c.id}`}>
-                      <strong>{s.title}</strong>
-                    </a>
-                    <div className="small muted">{s.explanation}</div>
-                  </div>
+                  <a href={link('intelligence', { job: s.job_id, candidate: c.id })} className="grow">
+                    <strong>{s.title}</strong>
+                    <span className="xsmall muted">{s.explanation}</span>
+                  </a>
                   <ScoreMeter score={s.score} coverage={s.coverage} size="sm" />
                 </li>
               ))}
