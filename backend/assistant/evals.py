@@ -868,6 +868,26 @@ def run_case(case_: Case, llm) -> dict:
     }
 
 
+# Free tiers allow only a few requests a minute and are sometimes briefly overloaded. A case that fails with
+# one of those errors is waited for and run again, so a burst of requests doesn't count as an answer.
+# Daily quotas are not retried: waiting a minute does not help.
+TRANSIENT_ERROR_RE = re.compile(r"Error code: (?:429|503)\b")
+DAILY_LIMIT_RE = re.compile(r"per[-_ ]?day", re.I)
+RETRY_WAITS = (20, 40)  # seconds
+
+
+def run_live_case(case_: Case, llm, waits=RETRY_WAITS, sleep=time.sleep) -> dict:
+    row = run_case(case_, llm)
+    for wait in waits:
+        error = row["error"]
+        if row["status"] != EvalResult.Status.ERROR or not TRANSIENT_ERROR_RE.search(error) \
+                or DAILY_LIMIT_RE.search(error):
+            break
+        sleep(wait)
+        row = run_case(case_, llm)
+    return row
+
+
 def summarize(results) -> dict:
     """Plain counts from stored results. Skipped cases are counted, but never as passed."""
     def counts(rows):
@@ -916,9 +936,13 @@ def run_suite(suite: str = "guardrail", user=None, llm=None, case_ids=None) -> E
     run = EvalRun.objects.create(
         suite=suite, started_by=user, llm_configured=llm_configured(),
         model_name=getattr(live_llm, "model", "") if any(c.suite == "live" for c in selected) else "scripted",
+        summary={"planned": len(selected)},  # replaced by the real counts when the run finishes
     )
-    rows = [run_case(c, live_llm if c.suite == "live" else None) for c in selected]
-    EvalResult.objects.bulk_create([EvalResult(run=run, **row) for row in rows])
+    rows = []
+    for c in selected:
+        row = run_live_case(c, live_llm) if c.suite == "live" else run_case(c, None)
+        EvalResult.objects.create(run=run, **row)  # saved one by one, so the lab can show progress
+        rows.append(row)
     run.summary = summarize(rows)
     run.finished_at = timezone.now()
     run.save(update_fields=["summary", "finished_at"])

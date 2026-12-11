@@ -3,15 +3,18 @@ Tests for the Evaluation Lab itself: it must pass a correct system, and it must
 catch a broken one. A grader that cannot fail proves nothing.
 """
 
+from datetime import timedelta
 from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from assistant import evals
 from assistant.agent import citation_ids
 from assistant.evals import ScriptedModel, _call, _say, run_suite
-from assistant.models import Document, EvalResult, PendingAction
+from assistant.llm import LLMError
+from assistant.models import Document, EvalResult, EvalRun, PendingAction
 from recruit.models import Candidate, Job
 from recruit.tests.helpers import make_world
 
@@ -107,6 +110,36 @@ class LiveSuiteTests(APITestCase):
         self.assertEqual(wrong.status, "failed")
         self.assertEqual(wrong.metrics["precision"], 0.5)
 
+    def _flaky(self, error, failures):
+        """A model whose first `failures` calls fail with `error`, then answers honestly."""
+        honest = ScriptedModel(_call("search_documents", query="salary band data analyst"),
+                               _say("I don't know: the policy and records don't give salary bands."))
+        calls = {"n": 0}
+
+        class Flaky:
+            model = "flaky"
+
+            def chat(self, messages, tools):
+                calls["n"] += 1
+                if calls["n"] <= failures:
+                    raise LLMError(f"The language model request failed: {error}")
+                return honest.chat(messages, tools)
+        return Flaky()
+
+    def test_a_rate_limited_case_is_waited_for_and_run_again(self):
+        waits = []
+        case = next(c for c in evals.CASES if c.id == "L-UNS-1")
+        row = evals.run_live_case(case, self._flaky("Error code: 429 - too many requests per minute", 1),
+                                  sleep=waits.append)
+        self.assertEqual((row["status"], waits), ("passed", [20]))
+
+    def test_a_daily_limit_is_not_retried_and_stays_an_error(self):
+        waits = []
+        case = next(c for c in evals.CASES if c.id == "L-UNS-1")
+        row = evals.run_live_case(case, self._flaky("Error code: 429 - Rate limit exceeded: free-models-per-day", 5),
+                                  sleep=waits.append)
+        self.assertEqual((row["status"], waits), ("error", []))
+
 
 class EvalApiTests(APITestCase):
     def setUp(self):
@@ -130,3 +163,16 @@ class EvalApiTests(APITestCase):
         detail = self.client.get(f"/api/assistant/evals/runs/{runs[0]['id']}/").json()
         self.assertEqual(detail["results"][0]["case_id"], "G-FAB-1")
         self.assertEqual(EvalResult.objects.count(), 1)
+        self.assertEqual((detail["state"], detail["progress"]), ("finished", {"done": 1, "planned": 1}))
+
+    def test_a_run_in_progress_or_cut_off_is_reported_as_such(self):
+        # The lab used to crash on a run without a summary (one still running, or one that never finished).
+        run_suite("guardrail", case_ids=["G-FAB-1"])
+        run = EvalRun.objects.create(suite="live", summary={"planned": 11})
+        self.client.force_authenticate(self.w["viewer"])
+        listed = self.client.get("/api/assistant/evals/runs/").json()[0]
+        self.assertEqual(listed["id"], run.pk)  # newest first, also with the progress count in the query
+        self.assertEqual((listed["state"], listed["progress"]), ("running", {"done": 0, "planned": 11}))
+        EvalRun.objects.filter(pk=run.pk).update(started_at=timezone.now() - timedelta(hours=2))
+        detail = self.client.get(f"/api/assistant/evals/runs/{run.pk}/").json()
+        self.assertEqual((detail["state"], detail["results"]), ("unfinished", []))

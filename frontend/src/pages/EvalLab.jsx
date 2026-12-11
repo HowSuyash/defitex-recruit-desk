@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from '../api'
 import Icon from '../components/Icon'
 import { EmptyState, ErrorBanner, Loading, PageHeader, Panel, StatTile } from '../components/ui'
@@ -12,6 +12,14 @@ const STATUS = {
   skipped: { icon: 'minus', label: 'Skipped' },
 }
 const SUITE_LABEL = { guardrail: 'Guardrail', live: 'Live LLM', all: 'All' }
+const POLL_MS = 3000
+
+// A run saves each case as it finishes. Until it finishes it has no summary, only progress.
+function runLine(r) {
+  if (r.state === 'running') return `running · ${r.progress.done}/${r.progress.planned} cases done`
+  if (r.state === 'unfinished') return `did not finish · ${r.progress.done}/${r.progress.planned} cases`
+  return `${r.summary.passed}/${r.summary.ran} passed${r.summary.skipped ? ` · ${r.summary.skipped} skipped` : ''}`
+}
 
 function StatusChip({ status }) {
   const s = STATUS[status] ?? STATUS.error
@@ -33,10 +41,25 @@ export default function EvalLab({ user, dataVersion }) {
   const [error, setError] = useState('')
   const isAdmin = user.role === 'admin'
   const llm = cases.data?.llm_configured
+  const runInProgress = (runs.data ?? []).some((r) => r.state === 'running')
+  const somethingRuns = Boolean(busy) || runInProgress
+  const { reload: reloadRuns } = runs
+  const { reload: reloadRun } = run
+
+  // While a run is in progress (started here, from another tab or from the command line), show its cases as they finish.
+  useEffect(() => {
+    if (!somethingRuns) return undefined
+    const timer = setInterval(() => {
+      reloadRuns()
+      reloadRun()
+    }, POLL_MS)
+    return () => clearInterval(timer)
+  }, [somethingRuns, reloadRuns, reloadRun])
 
   async function start(suite) {
     setBusy(suite)
     setError('')
+    setChosen(null) // follow the new run while it is in progress
     try {
       const result = await api('/assistant/evals/run/', { method: 'POST', body: { suite } })
       setChosen(result.id)
@@ -56,13 +79,24 @@ export default function EvalLab({ user, dataVersion }) {
         actions={
           isAdmin && (
             <>
-              <button className="primary" disabled={Boolean(busy)} onClick={() => start('guardrail')}>
+              <button
+                className="primary"
+                disabled={somethingRuns}
+                onClick={() => start('guardrail')}
+                title={runInProgress && !busy ? 'Wait for the run in progress to finish' : undefined}
+              >
                 <Icon name="play" size={14} /> {busy === 'guardrail' ? 'Running…' : 'Run guardrail suite'}
               </button>
               <button
-                disabled={Boolean(busy) || !llm}
+                disabled={somethingRuns || !llm}
                 onClick={() => start('live')}
-                title={llm ? 'Calls the configured LLM; takes a minute or two' : 'Set LLM_API_KEY on the server to run live cases'}
+                title={
+                  !llm
+                    ? 'Set LLM_API_KEY on the server to run live cases'
+                    : runInProgress && !busy
+                      ? 'Wait for the run in progress to finish'
+                      : 'Calls the configured LLM; takes a few minutes'
+                }
               >
                 <Icon name="play" size={14} /> {busy === 'live' ? 'Running live cases…' : 'Run live suite'}
               </button>
@@ -121,8 +155,7 @@ export default function EvalLab({ user, dataVersion }) {
                       <strong>Run #{r.id}</strong> · {SUITE_LABEL[r.suite] ?? r.suite}
                     </span>
                     <span className="small muted">
-                      {r.summary.passed}/{r.summary.ran} passed
-                      {r.summary.skipped ? ` · ${r.summary.skipped} skipped` : ''} · {formatDateTime(r.started_at)}
+                      {runLine(r)} · {formatDateTime(r.started_at)}
                     </span>
                   </button>
                 </li>
@@ -136,6 +169,37 @@ export default function EvalLab({ user, dataVersion }) {
 }
 
 function RunReport({ run }) {
+  if (run.state !== 'finished') return <RunInProgress run={run} />
+  return <FinishedRun run={run} />
+}
+
+function RunInProgress({ run }) {
+  const { done, planned } = run.progress
+  const running = run.state === 'running'
+  return (
+    <Panel
+      title={`Run #${run.id}: ${running ? 'running' : 'did not finish'}`}
+      subtitle={`${SUITE_LABEL[run.suite] ?? run.suite} suite · model: ${run.model_name || 'none'} · ${formatDateTime(run.started_at)}`}
+      flush
+    >
+      <div className={`run-progress ${running ? '' : 'stopped'}`}>
+        {running && <span className="spinner" aria-hidden />}
+        <span>
+          {running
+            ? `${done} of ${planned} cases done. Live cases call the model one by one, and a rate-limited case is retried after a short wait, so this can take a few minutes. Scores appear when every case has run.`
+            : `Only ${done} of ${planned} cases ran: the run was cut off (for example, the server restarted). It has no score. Start a new run.`}
+        </span>
+      </div>
+      <ul className="case-list">
+        {run.results.map((r) => (
+          <CaseResult key={r.id} r={r} />
+        ))}
+      </ul>
+    </Panel>
+  )
+}
+
+function FinishedRun({ run }) {
   const s = run.summary
   const [filter, setFilter] = useState('all')
   const results = run.results.filter((r) => filter === 'all' || r.status === filter || (filter === 'problems' && ['failed', 'error'].includes(r.status)))

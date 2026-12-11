@@ -1,5 +1,6 @@
 """API for the AI Evaluation Lab. Anyone signed in can read results; only admins start runs."""
 
+from django.db.models import Count
 from rest_framework.decorators import api_view
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.generics import get_object_or_404
@@ -26,7 +27,9 @@ def eval_cases(request):
 
 @api_view(["GET"])
 def eval_runs(request):
-    return Response(EvalRunSerializer(EvalRun.objects.select_related("started_by")[:30], many=True).data)
+    return Response(EvalRunSerializer(
+        EvalRun.objects.select_related("started_by").annotate(done_count=Count("results"))
+        .order_by("-started_at", "-id")[:30], many=True).data)
 
 
 @api_view(["GET"])

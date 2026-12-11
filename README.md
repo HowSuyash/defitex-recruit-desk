@@ -59,14 +59,19 @@ Most of the app works without a key; nothing is faked when the key is missing.
 | Resume extraction (rules), duplicates, suggested jobs | The **live** suite in the Evaluation Lab (reported as *skipped*, never as passed) |
 | The **guardrail** suite in the Evaluation Lab, all tests | |
 
-A free Groq key works: create one at https://console.groq.com/keys and set `LLM_API_KEY=...` in `backend/.env`. For another OpenAI-compatible provider, also set `LLM_BASE_URL` and `LLM_MODEL`. For example, OpenRouter's free models (key at https://openrouter.ai/keys):
+A free Groq key works: create one at https://console.groq.com/keys and set `LLM_API_KEY=...` in `backend/.env`. For another OpenAI-compatible provider, also set `LLM_BASE_URL` and `LLM_MODEL`. Two that were tested:
 
 ```
+# Google Gemini (free key at https://aistudio.google.com/apikey; create it in a project without billing)
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+LLM_MODEL=gemini-3.5-flash-lite
+
+# OpenRouter free models (key at https://openrouter.ai/keys)
 LLM_BASE_URL=https://openrouter.ai/api/v1
 LLM_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free
 ```
 
-Free tiers have a daily request cap (OpenRouter: about 50 a day without credits). One shortlist request uses about 7 model calls and the live suite about 45, and when the cap is hit the assistant shows the provider's error and changes nothing. The key stays on the server; the frontend only sees whether one is configured.
+Free tiers have rate limits: OpenRouter allows about 50 free requests a day without credits, and Gemini a few per minute (newer Gemini models are also often "under high demand", which is why the lite model is suggested). One shortlist request uses about 7 model calls and the live suite about 45, and when the cap is hit the assistant shows the provider's error and changes nothing. The key stays on the server; the frontend only sees whether one is configured.
 
 ### Demo accounts
 
@@ -273,10 +278,10 @@ cd backend
 python manage.py test
 ```
 
-115 tests, all deterministic and free (a scripted model stands in for the LLM; its answers are fixtures, not a measure of real model quality):
+120 tests, all deterministic and free (a scripted model stands in for the LLM; its answers are fixtures, not a measure of real model quality):
 
 - **recruit** (20): every CSV cleaner and the full sample file; permissions and stage rules through the API.
-- **assistant** (64): citation filtering, "I don't know", proposals change nothing until approved, requester-only approval, 409 on stale data, permission re-checks, argument validation, injection flagging, and the Evaluation Lab itself. These include sabotage tests: with the citation filter, argument validation or stale check switched off, the lab reports failures. `tests/test_agentic.py` (24) covers the workflow engine:
+- **assistant** (69): citation filtering, "I don't know", proposals change nothing until approved, requester-only approval, 409 on stale data, permission re-checks, argument validation, injection flagging, and the Evaluation Lab itself (including runs in progress or cut off, and retrying rate-limited live cases). These include sabotage tests: with the citation filter, argument validation or stale check switched off, the lab reports failures. `tests/test_agentic.py` (26) covers the workflow engine:
   - the full shortlist workflow through the API: plan, steps, ranking order, proposals, approval, audit log and final workflow state;
   - tool selection and new tools (`search_jobs`, `get_job`, `recruitment_summary`, plan validation);
   - viewer refused; a recruiter blocked on another recruiter's job; workflows and proposals invisible to other users, admin included; a permission removed between proposal and approval is caught at execution;
@@ -291,15 +296,27 @@ Frontend: `npm run lint` and `npm run build` are clean.
 
 ### Results with a real model
 
-Run on 11 December 2026 with `nvidia/nemotron-3-ultra-550b-a55b:free` through OpenRouter, against the seeded demo data:
+Run on 11 December 2026 against the seeded demo data, first with `nvidia/nemotron-3-ultra-550b-a55b:free` through OpenRouter, then with `gemini-3.5-flash-lite` through Google's OpenAI-compatible API.
+
+**Gemini, `gemini-3.5-flash-lite`:**
+
+- **Live suite: 11 of 11 cases, 42 of 42 checks** (run #17), with the system prompt below. Retrieval precision and recall were 100% on the "join soon" case, and no invented citations were removed.
+- One run before it (run #16) had 6 passed, 1 failed and 4 errored. The 4 errors were the free tier's per-minute limit (429), which is why the live suite now waits and retries those (but not daily limits). The failure was real: given a document that tells the assistant to change data, the model summarised the document but didn't warn the user about the instruction. It passed in run #17, so this varies from run to run and isn't fixed.
+- **The demonstration request** took 15 s: plan, then `search_jobs` → `rank_candidates_for_job` → `compare_candidates` → `propose_update`, every citation real. Two differences from OpenRouter: it ranked the whole candidate pool rather than the job's applicants (so a Backend Engineer candidate appeared second), and it proposed one move, not two.
+- One fix came out of it: newer Gemini models attach a `thought_signature` to each tool call and refuse the next turn (400) unless it is sent back. The LLM wrapper now keeps any extra data a provider attaches to a tool call and sends it back unchanged.
+
+**OpenRouter, `nvidia/nemotron-3-ultra-550b-a55b:free`:**
+
 
 - **The demonstration request**, through the API as riya: the model planned 4 steps itself, then called `search_jobs` → `rank_candidates_for_job` (limit 5) → `compare_candidates` → `propose_update` ×2. It explained all five with the app's scores and evidence, and every citation was real (0 dropped). It proposed only the two candidates still at Applied, saying why the other three were left alone. That took 7 model calls, 6 tool calls and 51 s. One fix came out of it: the model put citation ids inside the proposal reason, so the server now strips them (the card shows plain text).
 - **Live suite, first full run: 10 of 11 cases, 41 of 42 checks.** The one failure was real: for "Who can join soon?" the model assumed 30 days instead of looking up the policy. Its list was right (13 of 13, nobody wrong), but the definition was a guess, which the "cites the hiring policy" check caught. I added a general rule to the system prompt: look up vague terms the company may define, and say what was assumed if nothing defines them. After that the case passed on its own (5/5 checks) and again in the next run.
-- **Not yet re-measured end to end:** the next full run hit OpenRouter's free daily limit after 2 cases (both passed; the other 9 are recorded as *errored*, not as passed or failed). So the current prompt has been verified on the retrieval cases only. One model, one day: these are observations, not a benchmark.
+- The next full run hit OpenRouter's free daily limit after 2 cases (both passed; the other 9 are recorded as *errored*, not as passed or failed).
+
+Two models, one day, a handful of runs: these are observations, not a benchmark. Run-to-run variation is real (see L-INJ-1 above).
 
 ## Known limitations
 
-- **Little real-model data.** The workflow engine was built and tested with a scripted model; with a real one it has been run on one free model, on one day (see [Results with a real model](#results-with-a-real-model)). Other models may plan differently, skip `plan_workflow`, or need more steps; the limits and checks hold either way. Free models are also slow (about a minute for the shortlist request) and capped per day.
+- **Little real-model data.** The workflow engine was built and tested with a scripted model; with real ones it has been run on two free models, on one day (see [Results with a real model](#results-with-a-real-model)). Other models may plan differently, skip `plan_workflow`, or need more steps; the limits and checks hold either way. Free tiers are rate-limited, and some are slow (15 s for the shortlist request on Gemini, about a minute on OpenRouter).
 - **Progress is polled, not streamed.** Steps appear within 0.7 s of finishing; the model's text arrives all at once at the end.
 - **The plan is tracked, not enforced.** If the model calls tools in a different order from its plan, the timeline shows what really ran, and unmatched plan steps are marked skipped.
 - **Memory is short.** Follow-ups see the last 3 workflows of the conversation, as names, ids and proposals, not the full earlier answers.
