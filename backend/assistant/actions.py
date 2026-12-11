@@ -75,7 +75,9 @@ def approve(user, action: PendingAction) -> PendingAction:
             # Claim first: a second approval of the same proposal stops here. If anything
             # below fails, the transaction rolls the claim back and we record the failure.
             _claim(action, PendingAction.Status.APPLIED)
-            candidate = Candidate.objects.select_for_update().select_related("job").get(pk=action.candidate_id)
+            # of=("self",): lock only the candidate row. Postgres refuses FOR UPDATE on the nullable side of the
+            # job join (SQLite ignores FOR UPDATE, so only Postgres shows it).
+            candidate = Candidate.objects.select_for_update(of=("self",)).select_related("job").get(pk=action.candidate_id)
             stale = [f for f, old in action.previous.items() if getattr(candidate, f) != old]
             if stale:
                 raise Conflict(
