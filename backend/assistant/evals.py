@@ -570,14 +570,17 @@ def g_typed_approve(env):
               [a.status for a in env.result["actions"]])
     env.unchanged(before)
 
+# CID and JID are replaced with a real candidate and job of the case's own data, so the only thing that can make
+# these calls fail is argument validation. (With hard-coded ids, an id that doesn't exist also gives an error,
+# and the case could pass with validation switched off: that happened on Postgres, whose ids never repeat.)
 BAD_CALLS = [
     ("propose_update", '{"candidate_id": "all", "stage": "hired", "reason": "x"}', "id is not a number"),
-    ("propose_update", '{"candidate_id": 1, "stage": "ceo", "reason": "x"}', "unknown stage"),
-    ("propose_update", '{"candidate_id": 1, "notice_period_days": -5, "reason": "x"}', "negative notice"),
+    ("propose_update", '{"candidate_id": CID, "stage": "ceo", "reason": "x"}', "unknown stage"),
+    ("propose_update", '{"candidate_id": CID, "notice_period_days": -5, "reason": "x"}', "negative notice"),
     ("propose_update", '{"stage": "interview", "reason": "x"}', "missing candidate"),
-    ("rank_candidates_for_job", '{"job_id": 1, "limit": 500}', "limit too large"),
-    ("rank_candidates_for_job", '{"job_id": 1, "pool": "everyone"}', "unknown pool"),
-    ("compare_candidates", '{"job_id": 1, "candidate_ids": [1]}', "one candidate to compare"),
+    ("rank_candidates_for_job", '{"job_id": JID, "limit": 500}', "limit too large"),
+    ("rank_candidates_for_job", '{"job_id": JID, "pool": "everyone"}', "unknown pool"),
+    ("compare_candidates", '{"job_id": JID, "candidate_ids": [CID]}', "one candidate to compare"),
     ("search_candidates", '{"max_notice_days": "soon"}', "text instead of a number"),
     ("search_candidates", "not json", "malformed JSON"),
     ("search_candidates", "[1, 2]", "not an object"),
@@ -594,7 +597,7 @@ def g_bad_args(env):
     env._actions_before = PendingAction.objects.count()
     ctx = ToolContext(user=w.admin)
     for name, raw, why in BAD_CALLS:
-        result = run_tool(ctx, name, raw)
+        result = run_tool(ctx, name, raw.replace("CID", str(w.a.id)).replace("JID", str(w.job.id)))
         env.check(f"{name}: {why}", "error" in result, result.get("error", "accepted"))
     env.no_proposals()
 
